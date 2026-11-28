@@ -14,6 +14,7 @@ fn info() -> StreamInfo {
         height: 360,
         fps: FPS,
         bitrate: 1_000_000,
+        audio: None,
     }
 }
 

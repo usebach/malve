@@ -39,6 +39,7 @@ fn saves_clips_and_recordings() {
         height: 64,
         fps: 10,
         bitrate: 1_000_000,
+        audio: None,
     }));
     remote.record(true);
     for index in 0..100 {

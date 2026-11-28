@@ -49,7 +49,7 @@ impl CaptureOptions {
     }
 }
 
-/// The shape of an encoded video stream.
+/// The shape of an encoded video stream, with its sound if there is any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamInfo {
     pub codec: Codec,
@@ -58,6 +58,42 @@ pub struct StreamInfo {
     pub fps: u32,
     /// Target bitrate in bits per second.
     pub bitrate: u32,
+    pub audio: Option<AudioInfo>,
+}
+
+/// The shape of an encoded audio stream: AAC Low Complexity, which every
+/// player that opens MP4 also plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioInfo {
+    pub sample_rate: u32,
+    pub channels: u16,
+    /// Target bitrate in bits per second.
+    pub bitrate: u32,
+}
+
+impl AudioInfo {
+    /// Samples per channel in one AAC frame.
+    pub const FRAME_SAMPLES: u32 = 1024;
+
+    /// The AudioSpecificConfig (ISO/IEC 14496-3) a decoder needs before the
+    /// first frame: object type, sample rate and channel layout.
+    pub fn config(&self) -> [u8; 2] {
+        const RATES: [u32; 13] = [
+            96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+        ];
+        let rate = RATES
+            .iter()
+            .position(|&r| r == self.sample_rate)
+            .unwrap_or(3) as u16;
+        // Object type 2 (Low Complexity), five bits; rate, four; channels, four.
+        let bits = 2 << 11 | rate << 7 | (self.channels & 0xf) << 3;
+        bits.to_be_bytes()
+    }
+
+    /// How long one AAC frame lasts.
+    pub fn frame_duration(&self) -> Duration {
+        Duration::from_secs(u64::from(Self::FRAME_SAMPLES)) / self.sample_rate.max(1)
+    }
 }
 
 /// One compressed frame as an encoder produced it.
@@ -82,3 +118,19 @@ pub enum CaptureEvent {
 /// Where a capture session sends its events. Returns `false` once nobody is
 /// listening, which tells the session to stop.
 pub type CaptureSink = Box<dyn FnMut(CaptureEvent) -> bool + Send>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn describes_stereo_48_khz_aac() {
+        let audio = AudioInfo {
+            sample_rate: 48_000,
+            channels: 2,
+            bitrate: 160_000,
+        };
+        assert_eq!(audio.config(), [0x11, 0x90]);
+        assert_eq!(audio.frame_duration().as_micros(), 21_333);
+    }
+}

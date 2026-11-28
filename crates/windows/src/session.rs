@@ -231,6 +231,7 @@ fn run(
         height,
         fps: options.fps,
         bitrate: options.bitrate(width, height),
+        audio: None,
     };
     let gop = (options.keyframe_interval.as_secs_f64() * f64::from(options.fps))
         .round()
