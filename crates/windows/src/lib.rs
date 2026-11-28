@@ -10,6 +10,7 @@
 mod capture;
 mod convert;
 mod d3d;
+mod encoder;
 mod target;
 
 pub use target::{Display, displays};
