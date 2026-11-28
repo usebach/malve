@@ -32,11 +32,17 @@ In the menu, `1` saves the whole buffer, `2` the last 15 seconds, `3` the last
 
 ### The window
 
-- **Record:** switch the replay buffer on or off, save a clip or only its last
-  part, choose the replay length, start a recording, see what is captured.
+The window opens maximised, in English unless German is chosen in the
+settings.
+
+- **Record:** the replay buffer, drawn as a strip that fills up to its length
+  (30 seconds to an hour), with buttons to save all of it or its last 15 or
+  30 seconds. Beside it, recording into one file with a large record button.
+  Below, the newest clip with its preview.
 - **Library:** previews of your clips. Play (in your video player), show in
   folder, rename, trim without re-encoding, move to the recycle bin.
-- **Settings:** everything in the config file, in English or German.
+- **Settings:** everything in the config file, and how much room the replay
+  buffer needs.
 
 ### The recorder alone
 
