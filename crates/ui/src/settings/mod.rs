@@ -21,6 +21,9 @@ use crate::recorder::Recorder;
 use crate::text::Texts;
 use crate::widgets::{page, page_header};
 
+/// Settings read as a list, so they keep a narrower column than other pages.
+const COLUMN: f32 = 900.0;
+
 pub struct SettingsPage {
     texts: &'static Texts,
     config: PathBuf,
@@ -165,8 +168,10 @@ impl SettingsPage {
         });
         Some(
             h_flex()
-                .mx_6()
-                .mb_4()
+                .w_full()
+                .max_w(px(COLUMN - 96.0))
+                .mx_auto()
+                .mb_6()
                 .min_h(px(48.0))
                 .pl_4()
                 .pr_2()
@@ -194,6 +199,7 @@ impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.texts;
         let sections = page()
+            .max_w(px(COLUMN))
             .child(page_header(t.nav_settings, div()))
             .child(self.capture_section(cx))
             .child(self.video_section(cx))

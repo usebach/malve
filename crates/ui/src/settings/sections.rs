@@ -2,8 +2,8 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use malve_core::media::Codec;
@@ -14,10 +14,10 @@ use super::form::SourceKind;
 use crate::widgets::{choice, frame, row, rows, switch};
 
 /// Typed values share one width, so the rows line up.
-const INPUT_WIDTH: f32 = 260.0;
+const INPUT_WIDTH: f32 = 320.0;
 
 fn input(state: &Entity<InputState>) -> Div {
-    div().w(px(INPUT_WIDTH)).child(Input::new(state).small())
+    div().w(px(INPUT_WIDTH)).child(Input::new(state))
 }
 
 /// A frame of rows.
@@ -163,12 +163,11 @@ impl SettingsPage {
             .child(
                 div()
                     .w(px(INPUT_WIDTH - 40.0))
-                    .child(Input::new(&self.fields.output_folder).small()),
+                    .child(Input::new(&self.fields.output_folder)),
             )
             .child(
                 Button::new("browse")
                     .outline()
-                    .small()
                     .icon(IconName::FolderOpen)
                     .tooltip(t.browse)
                     .on_click(cx.listener(|page, _, window, cx| page.browse(window, cx))),
