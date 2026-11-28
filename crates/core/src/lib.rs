@@ -5,6 +5,7 @@
 //! [`buffer::ReplayBuffer`] and writes clips with [`mp4`].
 
 pub mod buffer;
+pub mod engine;
 pub mod hotkey;
 pub mod media;
 pub mod mp4;
