@@ -1,0 +1,84 @@
+//! The types that cross the line between a platform crate and the core.
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Codec {
+    /// Plays everywhere. The default.
+    H264,
+    /// Smaller files at the same quality, but not every player opens them.
+    Hevc,
+}
+
+/// What to record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    PrimaryDisplay,
+    /// A display by its position in the platform's list, starting at 1.
+    Display(usize),
+    /// The first window whose title contains this text.
+    Window(String),
+}
+
+/// Everything a platform needs to start capturing and encoding.
+#[derive(Debug, Clone)]
+pub struct CaptureOptions {
+    pub source: Source,
+    pub fps: u32,
+    /// Output height in pixels. `None` records at the source's own size.
+    pub height: Option<u32>,
+    pub codec: Codec,
+    pub quality: crate::settings::Quality,
+    /// Overrides the bitrate that `quality` would pick.
+    pub bitrate_mbps: Option<u32>,
+    pub cursor: bool,
+    /// Time between keyframes. A clip can only start on one.
+    pub keyframe_interval: Duration,
+}
+
+impl CaptureOptions {
+    /// Target bitrate in bits per second for the given output size.
+    pub fn bitrate(&self, width: u32, height: u32) -> u32 {
+        match self.bitrate_mbps {
+            Some(mbps) => mbps.saturating_mul(1_000_000),
+            None => self.quality.bitrate(self.codec, width, height, self.fps),
+        }
+    }
+}
+
+/// The shape of an encoded video stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamInfo {
+    pub codec: Codec,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    /// Target bitrate in bits per second.
+    pub bitrate: u32,
+}
+
+/// One compressed frame as an encoder produced it.
+#[derive(Debug, Clone)]
+pub struct EncodedFrame {
+    /// Time since the capture started.
+    pub pts: Duration,
+    /// True for frames a decoder can start from.
+    pub keyframe: bool,
+    /// Annex B byte stream. Keyframes carry the parameter sets.
+    pub data: Vec<u8>,
+}
+
+/// What a capture session tells the engine.
+#[derive(Debug)]
+pub enum CaptureEvent {
+    /// A new stream begins. Anything buffered before cannot be joined to it.
+    Started(StreamInfo),
+    Frame(EncodedFrame),
+}
+
+/// Where a capture session sends its events. Returns `false` once nobody is
+/// listening, which tells the session to stop.
+pub type CaptureSink = Box<dyn FnMut(CaptureEvent) -> bool + Send>;

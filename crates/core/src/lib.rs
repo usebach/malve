@@ -4,3 +4,5 @@
 //! compressed frames to [`engine::Engine`], which keeps them in a
 //! [`buffer::ReplayBuffer`] and writes clips with [`mp4`].
 
+pub mod media;
+pub mod settings;
