@@ -12,9 +12,11 @@ mod convert;
 mod d3d;
 mod encoder;
 mod session;
+mod shell;
 mod target;
 
 pub use session::{Session, Stats};
+pub use shell::{Event, SingleInstance, run_event_loop};
 pub use target::{Display, displays};
 
 /// Makes Windows report real pixel sizes. Call once, before anything else.
