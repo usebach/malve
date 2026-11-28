@@ -22,11 +22,14 @@ use crate::widgets::{choice, clock, muted, page, page_header, switch};
 use last::LastClip;
 use timeline::timeline;
 
-pub const LENGTHS: [u64; 5] = [30, 60, 120, 300, 600];
+/// The buffer lengths offered as buttons. Long ones live on disk, so an
+/// hour is as easy to keep as a minute.
+pub const LENGTHS: [u64; 6] = [30, 60, 300, 600, 1800, 3600];
 
 pub fn length_label(seconds: u64) -> SharedString {
     match seconds {
         s if s < 60 => format!("{s} s").into(),
+        s if s % 3600 == 0 => format!("{} h", s / 3600).into(),
         s if s % 60 == 0 => format!("{} min", s / 60).into(),
         s => format!("{s} s").into(),
     }
@@ -290,5 +293,19 @@ impl Render for RecordPage {
             }
         };
         div().size_full().overflow_y_scrollbar().child(content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: GPUI has its own `test` macro.
+    use super::length_label;
+
+    #[test]
+    fn names_lengths_in_their_largest_unit() {
+        assert_eq!(length_label(30), "30 s");
+        assert_eq!(length_label(600), "10 min");
+        assert_eq!(length_label(3600), "1 h");
+        assert_eq!(length_label(90), "90 s");
     }
 }
