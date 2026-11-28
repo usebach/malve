@@ -7,6 +7,7 @@
 
 #![cfg(windows)]
 
+mod capture;
 mod d3d;
 mod target;
 
