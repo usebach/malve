@@ -147,7 +147,7 @@ impl RecordPage {
                 .child(shortcut(self.keys.save_clip.clone()))
                 .disabled(nothing),
         );
-        for (id, seconds) in [("save-15", 15), ("save-30", 30), ("save-60", 60)] {
+        for (id, seconds) in [("save-15", 15), ("save-30", 30)] {
             if seconds < status.window_seconds {
                 let request = Request::Save {
                     seconds: Some(seconds),
