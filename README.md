@@ -115,6 +115,15 @@ To reproduce:
 cargo run --release -p malve-windows --example gpuload -- 15 150
 ```
 
+With the interface (release build, same machine):
+
+| | |
+|---|---|
+| Recorder alone, quiet desktop | 81 MB working set, 3 to 7% of one core |
+| Main window open | another 64 MB, about 1% of one core |
+| Menu window appears | 310 to 340 ms after its program starts |
+| Program size | recorder 1.3 MB, interface 24 MB |
+
 ## Known limits
 
 - The menu needs the game to run windowed or borderless. Over exclusive full
