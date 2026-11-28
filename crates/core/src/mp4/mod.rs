@@ -4,6 +4,7 @@
 mod boxes;
 mod codec;
 mod read;
+mod trim;
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use read::{MovieInfo, probe};
+pub use trim::trim;
 
 use crate::buffer::{Clip, frame_duration};
 use boxes::{Entry, Track};
