@@ -13,7 +13,7 @@ use crate::platform;
 use crate::widgets::{clock, megabytes, muted, page_header};
 
 /// The narrowest a card may get before the grid drops a column.
-const MIN_CARD: f32 = 300.0;
+const MIN_CARD: f32 = 400.0;
 /// Space the window keeps beside the grid: the sidebar, the pane's margin
 /// and the grid's own padding.
 const AROUND_GRID: f32 = 240.0 + 12.0 + 2.0 * 40.0;
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn fits_columns_to_the_window() {
         assert_eq!(columns(400.0), 1);
-        assert_eq!(columns(1280.0), 3);
-        assert_eq!(columns(2560.0), 7);
+        assert_eq!(columns(1280.0), 2);
+        assert_eq!(columns(2560.0), 5);
     }
 }
