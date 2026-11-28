@@ -22,8 +22,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PCWSTR, w};
 
+/// The shell, unlike the file system, only understands backslashes, and
+/// people write either in the config file.
+fn native(path: &Path) -> std::path::PathBuf {
+    path.components().collect()
+}
+
 fn wide(path: &Path) -> Vec<u16> {
-    path.as_os_str().encode_wide().chain([0]).collect()
+    native(path).as_os_str().encode_wide().chain([0]).collect()
 }
 
 /// A picture of a file as Explorer would show it.
@@ -157,7 +163,7 @@ pub fn show_in_folder(path: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     // Explorer parses its command line itself: the quotes go inside.
     Command::new("explorer.exe")
-        .raw_arg(format!("/select,\"{}\"", path.display()))
+        .raw_arg(format!("/select,\"{}\"", native(path).display()))
         .spawn()
         .map(drop)
         .map_err(|e| format!("Could not open Explorer: {e}"))
@@ -219,4 +225,19 @@ pub fn focus_own_windows() {
 pub fn system_language_is_german() -> bool {
     // The low ten bits are the primary language; 7 is German.
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_paths_use_backslashes() {
+        assert_eq!(
+            native(Path::new("C:/a/b\\c.mp4")),
+            Path::new(r"C:\a\b\c.mp4")
+        );
+        let text = native(Path::new("C:/a/b.mp4"));
+        assert!(!text.to_string_lossy().contains('/'));
+    }
 }
