@@ -185,7 +185,12 @@ impl Settings {
         Ok(settings)
     }
 
-    pub(crate) fn validate(&self) -> Result<(), String> {
+    /// The checks a config file goes through when it is read.
+    pub fn check(&self) -> Result<(), String> {
+        self.validate()
+    }
+
+    fn validate(&self) -> Result<(), String> {
         let check = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
         check(
             (10..=240).contains(&self.capture.fps),
