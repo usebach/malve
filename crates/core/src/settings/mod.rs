@@ -2,12 +2,13 @@
 //! Malve writes on first start explains each one.
 
 mod quality;
+mod save;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub use quality::Quality;
 
@@ -17,7 +18,7 @@ use crate::media::{CaptureOptions, Codec, Source};
 
 const TEMPLATE: &str = include_str!("default.toml");
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub capture: Capture,
@@ -25,9 +26,10 @@ pub struct Settings {
     pub replay: Replay,
     pub output: Output,
     pub hotkeys: Hotkeys,
+    pub app: App,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Capture {
     pub source: String,
@@ -47,7 +49,7 @@ impl Default for Capture {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Video {
     pub codec: Codec,
@@ -66,14 +68,14 @@ impl Default for Video {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StorageKind {
     Memory,
     Disk,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Replay {
     pub seconds: u64,
@@ -94,7 +96,7 @@ impl Default for Replay {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Output {
     /// Empty means a "Malve" folder in Videos.
@@ -111,18 +113,38 @@ impl Default for Output {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hotkeys {
     pub save_clip: String,
+    pub toggle_recording: String,
+    pub open_menu: String,
 }
 
 impl Default for Hotkeys {
     fn default() -> Self {
         Self {
             save_clip: "F8".into(),
+            toggle_recording: "Ctrl+F8".into(),
+            open_menu: "Shift+F8".into(),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// Follow the system.
+    #[default]
+    Auto,
+    En,
+    De,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct App {
+    pub language: Language,
 }
 
 impl Settings {
@@ -152,7 +174,7 @@ impl Settings {
         Ok(settings)
     }
 
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         let check = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
         check(
             (10..=240).contains(&self.capture.fps),
@@ -172,7 +194,7 @@ impl Settings {
         )?;
         self.source()?;
         self.height()?;
-        self.save_hotkey()?;
+        self.all_hotkeys()?;
         Ok(())
     }
 
@@ -209,8 +231,17 @@ impl Settings {
         }
     }
 
-    pub fn save_hotkey(&self) -> Result<Hotkey, String> {
-        self.hotkeys.save_clip.parse()
+    /// Save, toggle recording and open menu, in that order. They must differ.
+    pub fn all_hotkeys(&self) -> Result<[Hotkey; 3], String> {
+        let keys = [
+            self.hotkeys.save_clip.parse::<Hotkey>()?,
+            self.hotkeys.toggle_recording.parse()?,
+            self.hotkeys.open_menu.parse()?,
+        ];
+        if keys[0] == keys[1] || keys[0] == keys[2] || keys[1] == keys[2] {
+            return Err("Each action needs its own hotkey.".into());
+        }
+        Ok(keys)
     }
 
     pub fn capture_options(&self) -> Result<CaptureOptions, String> {
@@ -276,6 +307,7 @@ mod tests {
             "[capture]\nresolution = \"900p\"",
             "[replay]\nseconds = 1",
             "[hotkeys]\nsave_clip = \"S\"",
+            "[hotkeys]\nopen_menu = \"F8\"",
         ] {
             assert!(Settings::parse(text).is_err(), "{text}");
         }

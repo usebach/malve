@@ -49,7 +49,7 @@ fn record(args: RunArgs) -> Result<(), String> {
     // Taken first: a second instance must not touch the disk buffer.
     let _instance = SingleInstance::acquire()?;
 
-    let hotkey = settings.save_hotkey()?;
+    let hotkey = settings.all_hotkeys()?[0];
     let options = EngineOptions {
         limits: settings.limits(),
         storage: settings.storage()?,

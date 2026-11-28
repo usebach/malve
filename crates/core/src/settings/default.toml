@@ -37,3 +37,11 @@ file_name = "Malve {date} {time}"
 
 [hotkeys]
 save_clip = "F8"
+# Start and stop a recording of everything
+toggle_recording = "Ctrl+F8"
+# Open the menu over whatever you are doing
+open_menu = "Shift+F8"
+
+[app]
+# "auto", "en" or "de"
+language = "auto"
