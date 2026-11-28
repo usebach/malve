@@ -14,7 +14,7 @@ use gpui_kit::*;
 use malve_core::mp4;
 
 use super::clips::{self, RenameError};
-use super::{LibraryPage, Selection};
+use super::{ClipFile, LibraryPage, Selection};
 use crate::platform;
 use crate::widgets::{clock, muted};
 
@@ -139,22 +139,17 @@ impl LibraryPage {
         }
     }
 
-    pub(crate) fn detail(&mut self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    fn detail_actions(&self, clip: &ClipFile, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
-        let selection = self.selection.as_ref()?;
-        let clip = self.clip(&selection.path)?.clone();
         let (play, show) = (clip.path.clone(), clip.path.clone());
-        let (from, to) = (seconds(&selection.start, cx), seconds(&selection.end, cx));
-        let confirm = selection.confirm_delete;
-
-        let actions = h_flex()
+        h_flex()
             .gap_2()
             .child(
                 Button::new("play")
                     .primary()
-                    .small()
                     .icon(IconName::Play)
                     .label(t.play)
+                    .flex_1()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Err(reason) = platform::open(&play) {
                             this.say(reason, cx);
@@ -164,91 +159,140 @@ impl LibraryPage {
             .child(
                 Button::new("show")
                     .outline()
-                    .small()
                     .icon(IconName::FolderOpen)
-                    .label(t.show_folder)
+                    .tooltip(t.show_folder)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Err(reason) = platform::show_in_folder(&show) {
                             this.say(reason, cx);
                         }
                     })),
-            );
-        let rename = h_flex()
-            .gap_2()
-            .child(div().flex_1().child(Input::new(&selection.name).small()))
+            )
+    }
+
+    fn rename_section(&self, selection: &Selection, cx: &mut Context<Self>) -> Div {
+        let t = self.texts;
+        section(t.rename, None, cx).child(
+            h_flex()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&selection.name).small()))
+                .child(
+                    Button::new("rename")
+                        .outline()
+                        .small()
+                        .icon(IconName::Check)
+                        .tooltip(t.rename)
+                        .on_click(cx.listener(|this, _, window, cx| this.rename(window, cx))),
+                ),
+        )
+    }
+
+    fn trim_section(&self, selection: &Selection, cx: &mut Context<Self>) -> Div {
+        let t = self.texts;
+        let (from, to) = (seconds(&selection.start, cx), seconds(&selection.end, cx));
+        let range = format!("{} – {}", clock(from.into()), clock(to.into()));
+        let slider = |label: &'static str, state: &Entity<SliderState>, cx: &App| {
+            v_flex()
+                .gap_1p5()
+                .child(muted(label, cx).text_xs())
+                .child(Slider::new(state))
+        };
+        section(t.trim_title, Some(range), cx)
+            .child(slider(t.trim_start, &selection.start, cx))
+            .child(slider(t.trim_end, &selection.end, cx))
             .child(
-                Button::new("rename")
+                Button::new("trim")
                     .outline()
                     .small()
-                    .icon(IconName::Pencil)
-                    .label(t.rename)
-                    .on_click(cx.listener(|this, _, window, cx| this.rename(window, cx))),
-            );
-        let trim = clip.duration.map(|_| {
-            v_flex()
-                .gap_2()
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(t.trim_title))
-                .child(muted(
-                    format!("{}: {}", t.trim_start, clock(from.into())),
-                    cx,
-                ))
-                .child(Slider::new(&selection.start))
-                .child(muted(format!("{}: {}", t.trim_end, clock(to.into())), cx))
-                .child(Slider::new(&selection.end))
-                .child(muted(t.trim_note, cx))
-                .child(
-                    h_flex().child(
-                        Button::new("trim")
-                            .outline()
-                            .small()
-                            .icon(IconName::Scissors)
-                            .label(t.trim_save)
-                            .on_click(cx.listener(|this, _, _, cx| this.trim(cx))),
-                    ),
-                )
-        });
-        let delete = h_flex().child(
-            Button::new("delete")
-                .small()
-                .map(|b| if confirm { b.danger() } else { b.ghost() })
-                .icon(IconName::Trash)
-                .label(if confirm { t.delete_confirm } else { t.delete })
-                .on_click(cx.listener(|this, _, _, cx| this.delete(cx))),
-        );
+                    .w_full()
+                    .icon(IconName::Scissors)
+                    .label(t.trim_save)
+                    .tooltip(t.trim_note)
+                    .on_click(cx.listener(|this, _, _, cx| this.trim(cx))),
+            )
+    }
 
+    pub(crate) fn detail(&mut self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let t = self.texts;
+        let selection = self.selection.as_ref()?;
+        let clip = self.clip(&selection.path)?.clone();
+        let confirm = selection.confirm_delete;
+        let rename = self.rename_section(selection, cx);
+        let trim = clip.duration.map(|_| self.trim_section(selection, cx));
+        let delete = Button::new("delete")
+            .small()
+            .w_full()
+            .map(|b| if confirm { b.danger() } else { b.ghost() })
+            .icon(IconName::Trash)
+            .label(if confirm { t.delete_confirm } else { t.delete })
+            .on_click(cx.listener(|this, _, _, cx| this.delete(cx)));
+        let header = h_flex()
+            .h(px(52.0))
+            .flex_none()
+            .pl_4()
+            .pr_2()
+            .gap_2()
+            .justify_between()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(clip.name.clone()),
+            )
+            .child(
+                Button::new("close-detail")
+                    .ghost()
+                    .small()
+                    .icon(IconName::X)
+                    .accessibility_label(t.close)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.selection = None;
+                        cx.notify();
+                    })),
+            );
+        let body = v_flex()
+            .gap_5()
+            .p_4()
+            .child(self.picture(&clip, PANEL - 32.0, cx))
+            .child(self.detail_actions(&clip, cx))
+            .child(rename)
+            .children(trim)
+            .child(
+                div()
+                    .pt_3()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(delete),
+            );
         Some(
-            div()
+            v_flex()
                 .w(px(PANEL))
                 .h_full()
                 .flex_none()
                 .border_l_1()
                 .border_color(cx.theme().border)
                 .bg(cx.theme().popover)
+                .child(header)
                 .child(
-                    div().size_full().overflow_y_scrollbar().child(
-                        v_flex()
-                            .gap_4()
-                            .p_4()
-                            .child(
-                                h_flex().justify_end().child(
-                                    Button::new("close-detail")
-                                        .ghost()
-                                        .small()
-                                        .icon(IconName::X)
-                                        .accessibility_label(t.close)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.selection = None;
-                                            cx.notify();
-                                        })),
-                                ),
-                            )
-                            .child(self.picture(&clip, PANEL - 32.0, cx))
-                            .child(actions)
-                            .child(rename)
-                            .children(trim)
-                            .child(delete),
-                    ),
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(div().size_full().overflow_y_scrollbar().child(body)),
                 ),
         )
     }
+}
+
+/// A heading with an optional value on the right, above the controls.
+fn section(title: &'static str, value: Option<String>, cx: &App) -> Div {
+    v_flex().gap_2p5().child(
+        h_flex()
+            .justify_between()
+            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
+            .children(value.map(|v| muted(v, cx).text_xs())),
+    )
 }
