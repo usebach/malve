@@ -108,6 +108,7 @@ impl RecordPage {
         let t = self.texts;
         let switch = Switch::new("replay")
             .checked(status.replay_on)
+            .color(theme::live(cx))
             .accessibility_label(t.replay_title)
             .on_click(
                 cx.listener(|this, on: &bool, _, cx| this.send(Request::Replay { on: *on }, cx)),
