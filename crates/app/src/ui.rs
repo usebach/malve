@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::thread;
+use std::time::Duration;
 
 pub struct Ui {
     config: PathBuf,
@@ -56,6 +58,9 @@ impl Ui {
             self.close_menu();
         } else {
             self.menu = self.start(true);
+            if let Some(child) = &self.menu {
+                let_take_focus(child.id());
+            }
         }
     }
 
@@ -65,4 +70,19 @@ impl Ui {
             let _ = child.wait();
         }
     }
+}
+
+/// The menu takes the keyboard itself, which Windows only connects properly
+/// that way. This process keeps allowing it until it has, because releasing
+/// the hotkey would otherwise withdraw the permission.
+fn let_take_focus(process: u32) {
+    thread::spawn(move || {
+        for _ in 0..150 {
+            if malve_windows::is_foreground(process) {
+                break;
+            }
+            malve_windows::allow_foreground(process);
+            thread::sleep(Duration::from_millis(20));
+        }
+    });
 }

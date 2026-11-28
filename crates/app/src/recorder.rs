@@ -69,7 +69,10 @@ fn record(args: RunArgs) -> Result<(), String> {
                     shell.notify("Malve", &reason);
                 }
             }
-            Event::Hotkey(Action::Menu) => ui.toggle_menu(),
+            Event::Hotkey(Action::Menu) => {
+                shell.take_foreground();
+                ui.toggle_menu();
+            }
             Event::Tray(TrayCommand::Open) => ui.open(),
             Event::Tray(TrayCommand::Quit) => running = false,
             Event::Request(request, reply) => {

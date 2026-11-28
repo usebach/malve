@@ -186,6 +186,13 @@ impl Shell {
         register(hotkeys).inspect_err(|_| unregister())
     }
 
+    /// Makes this program the foreground one. Only allowed right after the
+    /// user pressed one of its hotkeys, and needed to hand the focus on to a
+    /// menu that appears a moment later, after the keys are released.
+    pub fn take_foreground(&self) {
+        let _ = unsafe { SetForegroundWindow(self.window) };
+    }
+
     pub fn notify(&self, title: &str, text: &str) {
         self.tray.notify(title, text);
     }
