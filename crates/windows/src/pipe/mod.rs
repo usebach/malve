@@ -1,8 +1,12 @@
 //! The local connection between the interface and the background program: a
-//! named pipe that only the same user can open.
+//! named pipe that only the same user can open, and that the client checks
+//! belongs to that user before saying anything.
+
+mod identity;
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::FromRawHandle;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,33 +18,34 @@ use windows::Win32::Security::Authorization::{
 };
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{
-    FILE_FLAG_FIRST_PIPE_INSTANCE, FlushFileBuffers, PIPE_ACCESS_DUPLEX,
+    FILE_FLAG_FIRST_PIPE_INSTANCE, FlushFileBuffers, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION,
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_REJECT_REMOTE_CLIENTS,
     PIPE_TYPE_BYTE,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::PCWSTR;
 
 /// No message is anywhere near this long.
 const MAX_LINE: u64 = 64 * 1024;
 
-fn name() -> String {
-    let user: String = std::env::var("USERNAME")
-        .unwrap_or_default()
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect();
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
+fn name(user: &str) -> String {
     format!(r"\\.\pipe\malve-control-{user}")
 }
 
-/// A pipe whose access list holds only its owner.
+/// A pipe owned by this user, whose access list holds only that user.
 fn create() -> windows::core::Result<HANDLE> {
-    let wide: Vec<u16> = name().encode_utf16().chain([0]).collect();
+    let user = identity::current_user()?;
+    let wide_name = wide(&name(&user));
+    let rules = wide(&format!("O:{user}D:P(A;;GA;;;{user})"));
     unsafe {
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            w!("D:P(A;;GA;;;OW)"),
+            PCWSTR(rules.as_ptr()),
             SDDL_REVISION_1,
             &mut descriptor,
             None,
@@ -51,7 +56,7 @@ fn create() -> windows::core::Result<HANDLE> {
             bInheritHandle: false.into(),
         };
         let pipe = CreateNamedPipeW(
-            PCWSTR(wide.as_ptr()),
+            PCWSTR(wide_name.as_ptr()),
             PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
             PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS,
             1,
@@ -74,8 +79,13 @@ fn create() -> windows::core::Result<HANDLE> {
 pub(crate) fn serve(
     mut answer: impl FnMut(Request) -> Option<Reply> + Send + 'static,
 ) -> Result<(), String> {
-    let handle =
-        create().map_err(|e| format!("Could not open the control channel: {}", e.message()))?;
+    // Fails if the name is taken: never share a channel someone else made.
+    let handle = create().map_err(|e| {
+        format!(
+            "Could not open Malve's control channel. Another program may be holding it: {}",
+            e.message()
+        )
+    })?;
     // SAFETY: a fresh handle that the File now owns for the process lifetime.
     let mut pipe = unsafe { File::from_raw_handle(handle.0) };
     let raw = handle.0 as isize;
@@ -113,8 +123,15 @@ pub(crate) fn serve(
 /// never call it on an interface thread.
 pub fn send(request: Request) -> Result<Reply, String> {
     let started = Instant::now();
+    let user = identity::current_user().map_err(|e| e.message())?;
     let mut pipe: File = loop {
-        match OpenOptions::new().read(true).write(true).open(name()) {
+        let opened = OpenOptions::new()
+            .read(true)
+            .write(true)
+            // The server may learn who we are, never act as us.
+            .security_qos_flags(SECURITY_IDENTIFICATION.0)
+            .open(name(&user));
+        match opened {
             Ok(pipe) => break pipe,
             // 231: someone else is being served right now.
             Err(e) if e.raw_os_error() == Some(231) && started.elapsed().as_secs() < 2 => {
@@ -123,6 +140,9 @@ pub fn send(request: Request) -> Result<Reply, String> {
             Err(_) => return Err("Malve is not running.".into()),
         }
     };
+    if !identity::is_ours(&pipe) {
+        return Err("The control channel belongs to another account. Not using it.".into());
+    }
     let lost = |_| "Lost the connection to Malve.".to_string();
     pipe.write_all(ipc::encode(&request).as_bytes())
         .map_err(lost)?;
