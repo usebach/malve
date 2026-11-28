@@ -172,6 +172,9 @@ impl Worker {
                         self.finish_recording();
                     }
                 }
+                Message::Capture(CaptureEvent::Audio(frame)) => {
+                    self.buffer.push_audio(&frame);
+                }
                 Message::Save(length) => self.save(length),
                 Message::Record(true) => self.start_recording(),
                 Message::Record(false) => self.finish_recording(),

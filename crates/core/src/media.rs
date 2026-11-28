@@ -107,12 +107,21 @@ pub struct EncodedFrame {
     pub data: Vec<u8>,
 }
 
+/// One compressed AAC frame, raw, without an ADTS header.
+#[derive(Debug, Clone)]
+pub struct AudioFrame {
+    /// Time since the capture started, on the same clock as the video.
+    pub pts: Duration,
+    pub data: Vec<u8>,
+}
+
 /// What a capture session tells the engine.
 #[derive(Debug)]
 pub enum CaptureEvent {
     /// A new stream begins. Anything buffered before cannot be joined to it.
     Started(StreamInfo),
     Frame(EncodedFrame),
+    Audio(AudioFrame),
 }
 
 /// Where a capture session sends its events. Returns `false` once nobody is

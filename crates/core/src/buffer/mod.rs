@@ -16,9 +16,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use group::{Group, Sample};
+pub use group::{AudioSample, Group, Sample};
 
-use crate::media::{Codec, EncodedFrame, StreamInfo};
+use crate::media::{AudioFrame, Codec, EncodedFrame, StreamInfo};
 use crate::nal::ParameterSets;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,7 +52,10 @@ impl Clip {
     }
 
     pub fn bytes(&self) -> u64 {
-        self.groups.iter().map(|g| g.len() as u64).sum()
+        self.groups
+            .iter()
+            .map(|g| (g.len() + g.audio_len()) as u64)
+            .sum()
     }
 
     /// Keeps only about the last `length`: from the latest group that still
@@ -146,6 +149,17 @@ impl ReplayBuffer {
         Ok(())
     }
 
+    /// Adds a frame of sound to the group being filled. Sound before the
+    /// first keyframe has no picture to go with and is left out.
+    pub fn push_audio(&mut self, frame: &AudioFrame) {
+        if self.info.is_none_or(|info| info.audio.is_none()) {
+            return;
+        }
+        if let Some(open) = self.open.as_mut() {
+            self.memory += open.push_audio(frame);
+        }
+    }
+
     fn close_open_group(&mut self) -> io::Result<()> {
         let Some(mut group) = self.open.take() else {
             return Ok(());
@@ -236,8 +250,9 @@ impl ReplayBuffer {
     }
 
     pub fn footage_bytes(&self) -> u64 {
-        let closed: u64 = self.closed.iter().map(|g| g.len() as u64).sum();
-        closed + self.open.as_ref().map_or(0, |g| g.len() as u64)
+        let size = |g: &Group| (g.len() + g.audio_len()) as u64;
+        let closed: u64 = self.closed.iter().map(|g| size(g)).sum();
+        closed + self.open.as_ref().map_or(0, size)
     }
 
     /// True when the memory limit is keeping the buffer shorter than asked.

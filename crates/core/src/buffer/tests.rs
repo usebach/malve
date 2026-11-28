@@ -1,4 +1,5 @@
 use super::*;
+use crate::media::AudioFrame;
 
 const FPS: u32 = 10;
 
@@ -27,6 +28,25 @@ fn frame(index: u32, payload: usize) -> EncodedFrame {
         pts: Duration::from_millis(u64::from(index) * 100),
         keyframe,
         data,
+    }
+}
+
+/// About a 20th of a second of sound, starting at `millis`.
+fn sound(millis: u64) -> AudioFrame {
+    AudioFrame {
+        pts: Duration::from_millis(millis),
+        data: vec![0x21; 50],
+    }
+}
+
+fn with_sound() -> StreamInfo {
+    StreamInfo {
+        audio: Some(crate::media::AudioInfo {
+            sample_rate: 48_000,
+            channels: 2,
+            bitrate: 160_000,
+        }),
+        ..info()
     }
 }
 
@@ -141,4 +161,51 @@ fn disk_storage_matches_memory_and_cleans_up() {
     drop(disk);
     assert_eq!(files(), 0);
     std::fs::remove_dir(&dir).unwrap();
+}
+
+/// Pushes `seconds` of a stream with one frame of sound every 50 ms.
+fn fill_with_sound(buffer: &mut ReplayBuffer, seconds: u32) {
+    for index in 0..seconds * FPS {
+        buffer.push(&frame(index, 10)).unwrap();
+        let at = u64::from(index) * 100;
+        buffer.push_audio(&sound(at));
+        buffer.push_audio(&sound(at + 50));
+    }
+}
+
+#[test]
+fn sound_leaves_together_with_its_video() {
+    let mut buffer = buffer(3, usize::MAX, Storage::Memory);
+    buffer.reset(with_sound());
+    fill_with_sound(&mut buffer, 10);
+    let clip = buffer.snapshot().unwrap();
+    let first_video = clip.groups[0].start();
+    let first_sound = clip.groups[0].audio()[0].pts;
+    assert_eq!(first_sound, first_video);
+    let sound: usize = clip.groups.iter().map(|g| g.audio().len()).sum();
+    // Two frames of sound for every frame of video kept.
+    let video: usize = clip.groups.iter().map(|g| g.samples().len()).sum();
+    assert_eq!(sound, video * 2);
+    let video_bytes: usize = clip.groups.iter().map(|g| g.len()).sum();
+    assert_eq!(clip.bytes(), (video_bytes + sound * 50) as u64);
+}
+
+#[test]
+fn sound_counts_towards_memory_even_on_disk() {
+    let dir = std::env::temp_dir().join(format!("malve-sound-{}", std::process::id()));
+    let mut buffer = buffer(60, usize::MAX, Storage::Disk(dir.clone()));
+    buffer.reset(with_sound());
+    fill_with_sound(&mut buffer, 3);
+    // The video of closed groups is on disk; their sound is not.
+    assert!(buffer.memory_bytes() >= 2 * 20 * 50);
+    drop(buffer);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn sound_without_an_audio_stream_is_ignored() {
+    let mut buffer = buffer(60, usize::MAX, Storage::Memory);
+    buffer.push(&frame(0, 10)).unwrap();
+    buffer.push_audio(&sound(0));
+    assert_eq!(buffer.snapshot().unwrap().groups[0].audio().len(), 0);
 }

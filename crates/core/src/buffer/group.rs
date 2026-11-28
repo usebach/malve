@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::media::{Codec, EncodedFrame};
+use crate::media::{AudioFrame, Codec, EncodedFrame};
 use crate::nal::{self, ParameterSets};
 
 pub(super) const EXTENSION: &str = "malvebuf";
@@ -16,6 +16,13 @@ pub struct Sample {
     pub pts: Duration,
     pub size: u32,
     pub keyframe: bool,
+}
+
+/// One AAC frame, kept with the video group it arrived during.
+#[derive(Debug, Clone, Copy)]
+pub struct AudioSample {
+    pub pts: Duration,
+    pub size: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +50,10 @@ pub struct Group {
     samples: Vec<Sample>,
     data: Data,
     len: usize,
+    /// Sound is small, about 20 kB a second, so it stays in memory even
+    /// when the video goes to disk.
+    audio: Vec<AudioSample>,
+    audio_bytes: Vec<u8>,
 }
 
 impl Group {
@@ -51,7 +62,19 @@ impl Group {
             samples: Vec::new(),
             data: Data::Memory(Vec::new()),
             len: 0,
+            audio: Vec::new(),
+            audio_bytes: Vec::new(),
         }
+    }
+
+    /// Appends a frame of sound and returns how many bytes it took.
+    pub(super) fn push_audio(&mut self, frame: &AudioFrame) -> usize {
+        self.audio.push(AudioSample {
+            pts: frame.pts,
+            size: frame.data.len() as u32,
+        });
+        self.audio_bytes.extend_from_slice(&frame.data);
+        frame.data.len()
     }
 
     /// Appends a frame and returns how many bytes it took.
@@ -79,6 +102,8 @@ impl Group {
             bytes.shrink_to_fit();
         }
         self.samples.shrink_to_fit();
+        self.audio.shrink_to_fit();
+        self.audio_bytes.shrink_to_fit();
     }
 
     pub(super) fn move_to_disk(&mut self, path: PathBuf) -> io::Result<()> {
@@ -95,6 +120,20 @@ impl Group {
         &self.samples
     }
 
+    pub fn audio(&self) -> &[AudioSample] {
+        &self.audio
+    }
+
+    /// Size of the sound in bytes.
+    pub fn audio_len(&self) -> usize {
+        self.audio_bytes.len()
+    }
+
+    /// Writes the frames of sound, in order.
+    pub fn write_audio_to(&self, out: &mut impl Write) -> io::Result<()> {
+        out.write_all(&self.audio_bytes)
+    }
+
     pub fn start(&self) -> Duration {
         self.samples.first().map_or(Duration::ZERO, |s| s.pts)
     }
@@ -104,7 +143,7 @@ impl Group {
         self.samples.last().map_or(Duration::ZERO, |s| s.pts)
     }
 
-    /// Size of the footage in bytes, wherever it lives.
+    /// Size of the video in bytes, wherever it lives.
     pub fn len(&self) -> usize {
         self.len
     }
@@ -114,10 +153,11 @@ impl Group {
     }
 
     pub(super) fn memory_len(&self) -> usize {
-        match self.data {
+        let video = match self.data {
             Data::Memory(_) => self.len,
             Data::Disk(_) => 0,
-        }
+        };
+        video + self.audio_bytes.len()
     }
 
     /// Writes the length-prefixed frames, in order.
