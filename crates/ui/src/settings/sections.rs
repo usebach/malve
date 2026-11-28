@@ -1,5 +1,6 @@
 //! The cards of the settings page.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
@@ -11,10 +12,18 @@ use malve_core::settings::{Language, Quality, StorageKind};
 
 use super::SettingsPage;
 use super::form::SourceKind;
-use crate::widgets::{card, choice, field};
+use crate::widgets::{choice, frame, row, rows};
 
-fn input(state: &Entity<InputState>) -> Input {
-    Input::new(state).small()
+/// Typed values share one width, so the rows line up.
+const INPUT_WIDTH: f32 = 260.0;
+
+fn input(state: &Entity<InputState>) -> Div {
+    div().w(px(INPUT_WIDTH)).child(Input::new(state).small())
+}
+
+/// A frame of rows.
+fn section(title: &'static str, items: Vec<AnyElement>, cx: &App) -> Div {
+    frame(title, None, rows(items, cx), cx)
 }
 
 impl SettingsPage {
@@ -79,19 +88,21 @@ impl SettingsPage {
         );
         let cursor = Switch::new("cursor")
             .checked(self.draft.capture.cursor)
-            .label(t.cursor)
+            .accessibility_label(t.cursor)
             .on_click(cx.listener(|page, on: &bool, _, cx| {
                 page.draft.capture.cursor = *on;
                 page.touched(cx);
             }));
-        card(t.capture_title, cx)
-            .child(field(t.source, source, cx))
-            .when(self.source == SourceKind::Window, |card| {
-                card.child(field(t.window_title, input(&self.fields.window_title), cx))
-            })
-            .child(field(t.fps, fps, cx))
-            .child(field(t.resolution, resolution, cx))
-            .child(cursor)
+        let mut items = vec![row(t.source, source).into_any_element()];
+        if self.source == SourceKind::Window {
+            items.push(row(t.window_title, input(&self.fields.window_title)).into_any_element());
+        }
+        items.extend([
+            row(t.fps, fps).into_any_element(),
+            row(t.resolution, resolution).into_any_element(),
+            row(t.cursor, cursor).into_any_element(),
+        ]);
+        section(t.capture_title, items, cx)
     }
 
     pub(super) fn video_section(&self, cx: &mut Context<Self>) -> Div {
@@ -115,10 +126,12 @@ impl SettingsPage {
             |page, value| page.draft.video.quality = value,
             cx,
         );
-        card(t.video_title, cx)
-            .child(field(t.codec, codec, cx))
-            .child(field(t.quality, quality, cx))
-            .child(field(t.bitrate, input(&self.fields.bitrate), cx))
+        let items = vec![
+            row(t.codec, codec).into_any_element(),
+            row(t.quality, quality).into_any_element(),
+            row(t.bitrate, input(&self.fields.bitrate)).into_any_element(),
+        ];
+        section(t.video_title, items, cx)
     }
 
     pub(super) fn buffer_section(&self, cx: &mut Context<Self>) -> Div {
@@ -133,42 +146,49 @@ impl SettingsPage {
             |page, value| page.draft.replay.storage = value,
             cx,
         );
-        card(t.buffer_title, cx)
-            .child(field(t.seconds, input(&self.fields.seconds), cx))
-            .child(field(t.storage, storage, cx))
-            .child(field(t.memory_limit, input(&self.fields.memory_limit), cx))
-            .when(self.draft.replay.storage == StorageKind::Disk, |card| {
-                card.child(field(t.disk_folder, input(&self.fields.disk_folder), cx))
-            })
+        let mut items = vec![
+            row(t.seconds, input(&self.fields.seconds)).into_any_element(),
+            row(t.storage, storage).into_any_element(),
+            row(t.memory_limit, input(&self.fields.memory_limit)).into_any_element(),
+        ];
+        if self.draft.replay.storage == StorageKind::Disk {
+            items.push(row(t.disk_folder, input(&self.fields.disk_folder)).into_any_element());
+        }
+        section(t.buffer_title, items, cx)
     }
 
     pub(super) fn output_section(&self, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
         let folder = h_flex()
             .gap_2()
-            .child(div().flex_1().child(input(&self.fields.output_folder)))
+            .child(
+                div()
+                    .w(px(INPUT_WIDTH - 40.0))
+                    .child(Input::new(&self.fields.output_folder).small()),
+            )
             .child(
                 Button::new("browse")
                     .outline()
                     .small()
-                    .label(t.browse)
+                    .icon(IconName::FolderOpen)
+                    .tooltip(t.browse)
                     .on_click(cx.listener(|page, _, window, cx| page.browse(window, cx))),
             );
-        card(t.output_title, cx)
-            .child(field(t.output_folder, folder, cx))
-            .child(field(t.file_name, input(&self.fields.file_name), cx))
+        let items = vec![
+            row(t.output_folder, folder).into_any_element(),
+            row(t.file_name, input(&self.fields.file_name)).into_any_element(),
+        ];
+        section(t.output_title, items, cx)
     }
 
     pub(super) fn hotkey_section(&self, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
-        card(t.hotkeys_title, cx)
-            .child(field(t.hotkey_save, input(&self.fields.hotkey_save), cx))
-            .child(field(
-                t.hotkey_record,
-                input(&self.fields.hotkey_record),
-                cx,
-            ))
-            .child(field(t.hotkey_menu, input(&self.fields.hotkey_menu), cx))
+        let items = vec![
+            row(t.hotkey_save, input(&self.fields.hotkey_save)).into_any_element(),
+            row(t.hotkey_record, input(&self.fields.hotkey_record)).into_any_element(),
+            row(t.hotkey_menu, input(&self.fields.hotkey_menu)).into_any_element(),
+        ];
+        section(t.hotkeys_title, items, cx)
     }
 
     pub(super) fn general_section(&self, cx: &mut Context<Self>) -> Div {
@@ -184,6 +204,10 @@ impl SettingsPage {
             |page, value| page.draft.app.language = value,
             cx,
         );
-        card(t.general_title, cx).child(field(t.language, language, cx))
+        section(
+            t.general_title,
+            vec![row(t.language, language).into_any_element()],
+            cx,
+        )
     }
 }

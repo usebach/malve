@@ -88,8 +88,8 @@ pub fn row(label: impl Into<SharedString>, control: impl IntoElement) -> Div {
         .py_2()
         .gap_6()
         .justify_between()
-        .child(div().flex_none().text_sm().child(label.into()))
-        .child(h_flex().min_w_0().justify_end().child(control))
+        .child(div().flex_1().min_w_0().text_sm().child(label.into()))
+        .child(h_flex().flex_none().justify_end().child(control))
 }
 
 /// The column a page's content stands in: centred, with room around it.
@@ -102,23 +102,6 @@ pub fn page() -> Div {
         .px_8()
         .pt_6()
         .pb_8()
-}
-
-/// A bordered block with a heading.
-pub fn card(title: impl Into<SharedString>, cx: &App) -> Div {
-    v_flex()
-        .gap_3()
-        .p_4()
-        .rounded_lg()
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().popover)
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(title.into()))
-}
-
-/// A label above a control.
-pub fn field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {
-    v_flex().gap_1p5().child(muted(label, cx)).child(control)
 }
 
 /// Malve's mark: a record dot on a mallow-coloured tile.
