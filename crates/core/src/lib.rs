@@ -7,6 +7,7 @@
 pub mod buffer;
 pub mod engine;
 pub mod hotkey;
+pub mod ipc;
 pub mod media;
 pub mod mp4;
 pub mod nal;
