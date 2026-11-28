@@ -53,10 +53,12 @@ malve --save-after 20     # record 20 seconds, save, quit
 The first start writes `%APPDATA%\Malve\config.toml`, with every option
 explained. The settings page changes the same file and keeps your comments.
 
-At the default quality, 1440p60 needs up to about 3.6 MB per second of
-footage, so 60 seconds stay within about 220 MB. Quiet pictures need far
-less. In disk mode the footage goes to files, and only the newest second stays
-in memory.
+At the default quality, 1440p60 averages about 44 Mbit/s and needs up to
+about 8 MB per second of footage, so 60 seconds stay within about 500 MB.
+Quiet pictures need far less. The replay buffer can be up to an hour long:
+with `storage = "auto"`, the default, footage that would not fit in the
+memory limit goes to files on disk, and only the newest second stays in
+memory. The settings page shows how much room the chosen length needs.
 
 ## How it stays out of the way
 
