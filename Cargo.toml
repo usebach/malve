@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/windows", "crates/app"]
+members = ["crates/core", "crates/windows", "crates/app", "crates/ui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,3 +26,7 @@ undocumented_unsafe_blocks = "allow"
 lto = true
 codegen-units = 1
 strip = true
+
+# GPUI is heavy: optimise dependencies even in debug so the window stays smooth.
+[profile.dev.package."*"]
+opt-level = 2
