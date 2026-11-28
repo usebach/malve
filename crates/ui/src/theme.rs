@@ -42,7 +42,7 @@ fn edit(theme: &mut Theme) {
     if cfg!(windows) {
         theme.font_family = FONT.into();
     }
-    theme.font_size = px(17.0);
+    theme.font_size = px(18.0);
     theme.radius = px(8.0);
     theme.radius_lg = px(12.0);
     theme.shadow = false;
