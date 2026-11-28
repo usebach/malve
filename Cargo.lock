@@ -3933,7 +3933,7 @@ dependencies = [
 
 [[package]]
 name = "malve"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "malve-core",
  "malve-windows",
@@ -3941,7 +3941,7 @@ dependencies = [
 
 [[package]]
 name = "malve-core"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -3953,7 +3953,7 @@ dependencies = [
 
 [[package]]
 name = "malve-ui"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "chrono",
  "gpui-kit",
@@ -3965,7 +3965,7 @@ dependencies = [
 
 [[package]]
 name = "malve-windows"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "malve-core",
  "windows 0.62.2",

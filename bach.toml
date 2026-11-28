@@ -7,7 +7,7 @@ config_version = 1
 
 [app]
 name = "Malve"
-version = "1.0.0"
+version = "1.0.1"
 publisher = "Malve"
 # The program to start, inside the files folder below.
 executable = "malve-ui.exe"
