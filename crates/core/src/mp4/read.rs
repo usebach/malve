@@ -148,7 +148,7 @@ fn parse(moov: &[u8]) -> Option<(Track, Vec<u64>)> {
     };
 
     let mut durations = Vec::with_capacity(count);
-    for run in table(child(stbl, b"stts")?, 2)?.chunks_exact(2) {
+    for run in table(child(stbl, b"stts")?, 2)?.as_chunks::<2>().0 {
         let n = (run[0] as usize).min(count - durations.len());
         durations.extend(std::iter::repeat_n(run[1], n));
     }
