@@ -18,7 +18,7 @@ use super::{ClipFile, LibraryPage, Selection};
 use crate::platform;
 use crate::widgets::{clock, muted};
 
-const PANEL: f32 = 320.0;
+pub const PANEL: f32 = 380.0;
 
 fn seconds(slider: &Entity<SliderState>, cx: &App) -> f32 {
     match slider.read(cx).value() {
@@ -257,7 +257,7 @@ impl LibraryPage {
         let body = v_flex()
             .gap_5()
             .p_4()
-            .child(self.picture(&clip, PANEL - 32.0, cx))
+            .child(self.picture(&clip, cx))
             .child(self.detail_actions(&clip, cx))
             .child(rename)
             .children(trim)

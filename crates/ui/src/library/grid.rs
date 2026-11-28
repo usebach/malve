@@ -12,17 +12,25 @@ use super::{ClipFile, LibraryPage};
 use crate::platform;
 use crate::widgets::{clock, megabytes, muted, page_header};
 
-pub const CARD_WIDTH: f32 = 236.0;
-const PICTURE_HEIGHT: f32 = 133.0;
+/// The narrowest a card may get before the grid drops a column.
+const MIN_CARD: f32 = 300.0;
+/// Space the window keeps beside the grid: the sidebar, the pane's margin
+/// and the grid's own padding.
+const AROUND_GRID: f32 = 240.0 + 12.0 + 2.0 * 40.0;
+
+/// How many columns of cards fit in `width` pixels of window.
+pub fn columns(width: f32) -> u16 {
+    let room = (width - AROUND_GRID).max(MIN_CARD);
+    ((room / MIN_CARD).floor() as u16).clamp(1, 8)
+}
 
 impl LibraryPage {
     /// The preview of a clip, or a film symbol while there is none.
-    pub(crate) fn picture(&self, clip: &ClipFile, width: f32, cx: &App) -> Div {
-        let height = width * PICTURE_HEIGHT / CARD_WIDTH;
+    pub(crate) fn picture(&self, clip: &ClipFile, cx: &App) -> Div {
         let frame = div()
             .relative()
-            .w(px(width))
-            .h(px(height))
+            .w_full()
+            .aspect_ratio(16.0 / 9.0)
             .rounded(px(8.0))
             .overflow_hidden()
             .bg(cx.theme().secondary)
@@ -64,7 +72,7 @@ impl LibraryPage {
         let (ring, hover) = (cx.theme().foreground.opacity(0.7), cx.theme().secondary);
         v_flex()
             .id(("clip", index))
-            .w(px(CARD_WIDTH + 12.0))
+            .min_w_0()
             .p_1p5()
             .gap_2()
             .rounded(px(12.0))
@@ -77,19 +85,13 @@ impl LibraryPage {
                     d.border_color(transparent_black()).hover(|d| d.bg(hover))
                 }
             })
-            .child(self.picture(clip, CARD_WIDTH, cx))
+            .child(self.picture(clip, cx))
             .child(
                 v_flex()
                     .px_1()
                     .pb_0p5()
                     .gap_0p5()
-                    .child(
-                        div()
-                            .text_sm()
-                            .w(px(CARD_WIDTH - 8.0))
-                            .truncate()
-                            .child(clip.name.clone()),
-                    )
+                    .child(div().truncate().child(clip.name.clone()))
                     .child(
                         muted(
                             format!(
@@ -157,7 +159,7 @@ impl LibraryPage {
             }))
     }
 
-    pub(crate) fn grid(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn grid(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.texts;
         let count = self.clips.as_ref().map_or(0, Vec::len);
         let actions = h_flex()
@@ -177,12 +179,12 @@ impl LibraryPage {
             .child(t.nav_library)
             .when(count > 0, |d| d.child(muted(count.to_string(), cx)));
         let header = div()
-            .px_6()
-            .pt_6()
-            .pb_2()
+            .px_10()
+            .pt_10()
+            .pb_4()
             .child(page_header(title, actions));
         let body = match &self.clips {
-            None => muted(t.loading, cx).px_6().into_any_element(),
+            None => muted(t.loading, cx).px_10().into_any_element(),
             Some(clips) if clips.is_empty() => self.empty(cx).into_any_element(),
             Some(clips) => {
                 let cards: Vec<_> = clips
@@ -195,13 +197,12 @@ impl LibraryPage {
                     .size_full()
                     .overflow_y_scrollbar()
                     .child(
-                        h_flex()
-                            .flex_wrap()
-                            .items_start()
-                            .gap_2()
-                            .px(px(18.0))
-                            .pt_2()
-                            .pb_6()
+                        div()
+                            .grid()
+                            .grid_cols(columns(width))
+                            .gap_3()
+                            .px(px(34.0))
+                            .pb_10()
                             .children(cards),
                     )
                     .into_any_element()
@@ -214,7 +215,7 @@ impl LibraryPage {
             .child(header)
             .children(self.message.clone().map(|message| {
                 div()
-                    .mx_6()
+                    .mx_10()
                     .mb_2()
                     .px_3()
                     .py_2()
@@ -226,5 +227,18 @@ impl LibraryPage {
                     .child(message)
             }))
             .child(div().flex_1().min_h_0().child(body))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: GPUI has its own `test` macro.
+    use super::columns;
+
+    #[test]
+    fn fits_columns_to_the_window() {
+        assert_eq!(columns(400.0), 1);
+        assert_eq!(columns(1280.0), 3);
+        assert_eq!(columns(2560.0), 7);
     }
 }

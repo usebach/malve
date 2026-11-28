@@ -166,11 +166,18 @@ impl LibraryPage {
 }
 
 impl Render for LibraryPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The grid takes what the details panel leaves.
+        let panel = if self.selection.is_some() {
+            detail::PANEL
+        } else {
+            0.0
+        };
+        let width = f32::from(window.viewport_size().width) - panel;
         div()
             .size_full()
             .flex()
-            .child(self.grid(cx))
+            .child(self.grid(width, cx))
             .children(self.detail(cx))
     }
 }
