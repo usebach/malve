@@ -10,6 +10,21 @@ use malve_core::ipc::{Request, Status};
 use crate::platform;
 
 const POLL: Duration = Duration::from_millis(500);
+/// How far the buffered time may fall back before the display follows. The
+/// buffer drops footage a keyframe group at a time, about a second, which
+/// would otherwise make the time twitch once it is full.
+const SETTLE_SECONDS: f64 = 2.5;
+
+/// The buffered time to show: it never twitches back by a group, but a real
+/// drop (a cleared buffer, a shorter length) shows at once.
+pub fn steady(shown: f64, buffered: f64, window: f64) -> f64 {
+    let buffered = buffered.clamp(0.0, window);
+    if buffered < shown && shown - buffered < SETTLE_SECONDS {
+        shown.min(window)
+    } else {
+        buffered
+    }
+}
 /// Polls to wait for a freshly started recorder before giving up.
 const STARTUP_POLLS: u32 = 20;
 
@@ -70,9 +85,15 @@ impl Recorder {
             self.failures = 0;
         }
         if self.status != status || self.failures == STARTUP_POLLS {
-            self.status = status;
+            self.status = status.map(|new| self.steadied(new));
             cx.notify();
         }
+    }
+
+    fn steadied(&self, mut new: Status) -> Status {
+        let shown = self.status.as_ref().map_or(0.0, |s| s.buffered_seconds);
+        new.buffered_seconds = steady(shown, new.buffered_seconds, new.window_seconds as f64);
+        new
     }
 
     /// True while a recorder that was just started may still appear.
@@ -95,7 +116,7 @@ impl Recorder {
                 match reply {
                     Ok(reply) => {
                         this.error = reply.error;
-                        this.status = Some(reply.status);
+                        this.status = Some(this.steadied(reply.status));
                     }
                     Err(reason) => this.error = Some(reason),
                 }
@@ -103,5 +124,20 @@ impl Recorder {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: GPUI has its own `test` macro.
+    use super::steady;
+
+    #[test]
+    fn holds_the_time_while_a_full_buffer_drops_old_footage() {
+        assert_eq!(steady(59.0, 58.2, 60.0), 59.0);
+        assert_eq!(steady(60.0, 61.0, 60.0), 60.0);
+        assert_eq!(steady(30.0, 31.0, 60.0), 31.0);
+        // A cleared buffer is shown at once.
+        assert_eq!(steady(59.0, 0.5, 60.0), 0.5);
     }
 }
