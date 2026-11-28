@@ -4,6 +4,9 @@
 mod boxes;
 mod codec;
 mod read;
+mod stream;
+#[cfg(test)]
+mod tests;
 mod trim;
 
 use std::fs::{self, File};
@@ -12,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use read::{MovieInfo, probe};
+pub use stream::StreamWriter;
 pub use trim::trim;
 
 use crate::buffer::{Clip, frame_duration};
