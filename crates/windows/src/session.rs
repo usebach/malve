@@ -1,16 +1,18 @@
 //! One recording: a single thread that wakes once per frame, takes the
 //! newest captured picture and hands it to the encoder.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use malve_core::media::{CaptureEvent, CaptureOptions, CaptureSink, Codec, StreamInfo};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFShutdown, MFStartup};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFStartup};
+use windows::Win32::System::Com::{
+    COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx, CoUninitialize,
+};
 use windows::Win32::System::Threading::{
     CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, GetCurrentThread, INFINITE,
     SetThreadPriority, SetWaitableTimer, THREAD_PRIORITY_ABOVE_NORMAL, TIMER_ALL_ACCESS,
@@ -106,17 +108,24 @@ impl Drop for Session {
     }
 }
 
-/// COM and Media Foundation for the lifetime of the capture thread.
+/// COM for the lifetime of the capture thread. Media Foundation is started
+/// once and stays: encoder drivers keep work on its queues for a while after
+/// a recording ends, and shutting it down under them crashes.
 struct Runtime;
 
 impl Runtime {
     fn start() -> windows::core::Result<Self> {
-        unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-            if let Err(error) = MFStartup(MF_VERSION, MFSTARTUP_LITE) {
-                CoUninitialize();
-                return Err(error);
-            }
+        static PLATFORM: OnceLock<windows::core::Result<()>> = OnceLock::new();
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let platform = PLATFORM.get_or_init(|| unsafe {
+            // Keeps the apartment alive between recordings.
+            // Never given back, so the cookie is not kept.
+            let _ = CoIncrementMTAUsage()?;
+            MFStartup(MF_VERSION, MFSTARTUP_LITE)
+        });
+        if let Err(error) = platform {
+            unsafe { CoUninitialize() };
+            return Err(error.clone());
         }
         Ok(Self)
     }
@@ -124,13 +133,9 @@ impl Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
-        unsafe {
-            let _ = MFShutdown();
-            CoUninitialize();
-        }
+        unsafe { CoUninitialize() };
     }
 }
-
 /// A timer precise to well under a millisecond without raising the system
 /// wide timer resolution, which would cost power.
 struct Timer(HANDLE);
