@@ -1,0 +1,39 @@
+# Malve settings. Every line below shows the default.
+# Restart Malve after changing this file.
+
+[capture]
+# "primary", "display:2" (see `malve displays`) or "window:Part of its title"
+source = "primary"
+fps = 60
+# "native", "2160p", "1440p", "1080p" or "720p"
+resolution = "native"
+# Show the mouse pointer in clips
+cursor = true
+
+[video]
+# "h264" plays everywhere. "hevc" makes smaller files.
+codec = "h264"
+# "low", "medium", "high" or "ultra"
+quality = "high"
+# A fixed bitrate in Mbit/s, or 0 to follow `quality`
+bitrate_mbps = 0
+
+[replay]
+# How much of the past a saved clip contains
+seconds = 60
+# "memory" or "disk"
+storage = "memory"
+# Most memory the footage may use. If it is too little for `seconds`,
+# clips get shorter. With "disk" almost nothing stays in memory.
+memory_limit_mb = 512
+# Folder for the disk buffer. Empty uses Malve's own folder.
+disk_folder = ""
+
+[output]
+# Where clips are saved. Empty means Videos/Malve.
+folder = ""
+# {date} and {time} are filled in
+file_name = "Malve {date} {time}"
+
+[hotkeys]
+save_clip = "F8"
