@@ -4,34 +4,54 @@ An open-source game clip recorder. It records in the background the whole
 time, like the PS5 does. Press a hotkey and the last moments are saved as an
 ordinary MP4 file.
 
-**Status: the foundation.** On Windows, Malve records the screen, keeps the
-replay buffer and saves clips. It runs in a console window and records video
-only.
+**Status: early.** Works on Windows: replay buffer, manual recording, a window
+with library and settings, and a menu that opens over your game. It records
+video only.
 
-Not there yet: audio, tray icon, notifications, the clip library and trimming,
-a settings window, autostart, installers, other languages, macOS and Linux.
+Not there yet: audio, autostart, installers, grouping clips by game, macOS and
+Linux.
 
 ## Use it
 
 ```
+cargo build --release
+target\release\malve-ui.exe
+```
+
+The window starts the recorder if it is not running. The recorder is a small
+program of its own with a tray icon; closing the window leaves it recording.
+
+| Hotkey | What it does |
+|---|---|
+| **F8** | Save the replay buffer as a clip |
+| **Ctrl+F8** | Start or stop recording into one file |
+| **Shift+F8** | Open or close the menu over the game |
+
+In the menu, `1` saves the whole buffer, `2` the last 15 seconds, `3` the last
+30 seconds, `R` starts or stops recording and `Esc` closes it.
+
+### The window
+
+- **Record:** switch the replay buffer on or off, save a clip or only its last
+  part, choose the replay length, start a recording, see what is captured.
+- **Library:** previews of your clips. Play (in your video player), show in
+  folder, rename, trim without re-encoding, move to the recycle bin.
+- **Settings:** everything in the config file, in English or German.
+
+### The recorder alone
+
+```
 cargo run --release -p malve
-```
-
-Press **F8** to save the last 60 seconds to `Videos/Malve`. **Ctrl+C** quits.
-
-```
 malve displays            # list the displays
 malve --config my.toml    # use another config file
 malve --stats             # watch for dropped frames
 malve --save-after 20     # record 20 seconds, save, quit
 ```
 
-## Settings
+## Settings file
 
 The first start writes `%APPDATA%\Malve\config.toml`, with every option
-explained: what to record (a display or a window), frame rate, resolution,
-H.264 or HEVC, quality, replay length, memory or disk buffer, memory limit,
-output folder, file name and hotkey.
+explained. The settings page changes the same file and keeps your comments.
 
 At the default quality, 1440p60 needs up to about 3.6 MB per second of
 footage, so 60 seconds stay within about 220 MB. Quiet pictures need far
@@ -41,16 +61,21 @@ in memory.
 ## How it stays out of the way
 
 - Windows Graphics Capture provides the picture. No injection, no hooks, no
-  reading of game memory.
+  reading of game memory. Hotkeys use `RegisterHotKey`, which is not a hook.
 - Colour conversion and encoding happen on the GPU, on its hardware encoder
   (NVENC, AMF or Quick Sync through Media Foundation).
-- Only compressed video is kept.
-- Saving writes what is already encoded. Nothing is encoded again.
+- Only compressed video is kept. Saving never encodes again.
+- The interface is a separate program. While it is closed, none of it is
+  loaded.
+- The menu is left out of your recordings.
+- The window and the recorder talk over a named pipe that only your user
+  account can open, and the window checks who owns it.
 
 ## Measurements
 
 Windows 11, RTX 3060 Ti, i5-12400F, one 2560x1440 display at 164 Hz, recording
-1440p60 H.264 at the default quality. Only this one machine so far.
+1440p60 H.264 at the default quality. Only this one machine so far. These were
+taken on the recorder before the tray icon and interface were added.
 
 Cost to a busy GPU, using the `gpuload` example (a full screen window keeping
 the GPU at 100%, a synthetic load and not a real game), three runs of 15 s
@@ -66,9 +91,6 @@ each:
 About half of that cost appears already at 10 fps recording (856 fps), so it
 comes from screen capture being active; recording at 1080p did not reduce it
 noticeably (833 fps). Bringing it down is open work.
-
-During these runs Malve used 1 to 3% of one CPU core and about 125 MB of
-memory (working set, 15 s of footage).
 
 A 150 s run on an otherwise quiet desktop with the default 60 s buffer:
 
@@ -95,13 +117,28 @@ cargo run --release -p malve-windows --example gpuload -- 15 150
 
 ## Known limits
 
+- The menu needs the game to run windowed or borderless. Over exclusive full
+  screen, opening it takes the focus and the game may minimise.
+- A recording that is interrupted by a crash or power cut stays a `.part` file
+  and cannot be played.
+- NVIDIA's encoder crashes if it is released while its threads are busy.
+  Malve drains it and waits 250 ms first; about 400 restarts in testing then
+  passed without a crash. Each restart (switching replay off and on, changing
+  settings) leaves about five handles behind.
 - HDR displays are not handled and have not been tried.
 - The recorded size is fixed when recording starts. A resized window is fitted
   into it.
-- If recording has to restart (for example after a driver reset), the buffer
-  starts over.
+- If recording has to restart, the replay buffer starts over.
 - AMD and Intel encoders use the same code path but have not been tested.
-- F8 may be taken by another recorder. Change it in the config file.
+- Another recorder may already use F8. Change it in the settings.
+
+## Working on Malve
+
+**Commit often, in many small steps.** Every fix and every finished slice of a
+feature is its own commit, as soon as it builds and its tests pass: not one
+large commit, and not five or so for a day of work either. No filler commits:
+each one has to be a real change with a clear subject in the imperative and a
+short note on why. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
