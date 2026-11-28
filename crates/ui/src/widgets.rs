@@ -11,17 +11,17 @@ use crate::theme;
 
 /// The width pages keep their content to, so lines stay readable on a wide
 /// window.
-pub const PAGE_WIDTH: f32 = 760.0;
+pub const PAGE_WIDTH: f32 = 920.0;
 
 /// The title of a page with its actions on the right.
 pub fn page_header(title: impl IntoElement, actions: impl IntoElement) -> Div {
     h_flex()
-        .h(px(36.0))
+        .h(px(44.0))
         .justify_between()
         .gap_3()
         .child(
             div()
-                .text_size(px(20.0))
+                .text_size(px(28.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -44,8 +44,8 @@ pub fn frame(
         .bg(cx.theme().popover)
         .child(
             h_flex()
-                .min_h(px(36.0))
-                .px_3()
+                .min_h(px(44.0))
+                .px_4()
                 .pt_1()
                 .pb_1p5()
                 .justify_between()
@@ -84,8 +84,8 @@ pub fn rows(items: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
 /// A label on the left and its control on the right.
 pub fn row(label: impl Into<SharedString>, control: impl IntoElement) -> Div {
     h_flex()
-        .min_h(px(52.0))
-        .px_4()
+        .min_h(px(60.0))
+        .px_5()
         .py_2()
         .gap_6()
         .justify_between()
@@ -99,10 +99,10 @@ pub fn page() -> Div {
         .w_full()
         .max_w(px(PAGE_WIDTH))
         .mx_auto()
-        .gap_4()
-        .px_8()
-        .pt_6()
-        .pb_8()
+        .gap_6()
+        .px_12()
+        .pt_10()
+        .pb_12()
 }
 
 /// Malve's mark: a record dot on a mallow-coloured tile.
@@ -154,8 +154,8 @@ pub fn choice<T: Clone + PartialEq + 'static, V: 'static>(
             let pick = pick.clone();
             div()
                 .id((id, index))
-                .h(px(26.0))
-                .px_2p5()
+                .h(px(30.0))
+                .px_3()
                 .flex()
                 .items_center()
                 .rounded(px(6.0))
@@ -191,7 +191,7 @@ pub fn choice<T: Clone + PartialEq + 'static, V: 'static>(
 /// A key combination as it looks on a keyboard.
 pub fn key(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .h(px(20.0))
+        .h(px(22.0))
         .px_1p5()
         .flex()
         .items_center()

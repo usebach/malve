@@ -98,12 +98,14 @@ fn open_main(
     cx: &mut App,
 ) {
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+        // Clips and their previews want the room, so the window starts
+        // maximised; un-maximising restores a comfortable centred size.
+        window_bounds: Some(WindowBounds::Maximized(Bounds::centered(
             None,
-            size(px(1040.0), px(720.0)),
+            size(px(1280.0), px(820.0)),
             cx,
         ))),
-        window_min_size: Some(size(px(760.0), px(480.0))),
+        window_min_size: Some(size(px(900.0), px(600.0))),
         // The window draws its own title bar, so it reads as one surface.
         titlebar: Some(TitlebarOptions {
             title: Some("Malve".into()),
