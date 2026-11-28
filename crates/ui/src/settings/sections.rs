@@ -151,7 +151,7 @@ impl SettingsPage {
             row(t.storage, storage).into_any_element(),
             row(t.memory_limit, input(&self.fields.memory_limit)).into_any_element(),
         ];
-        if self.draft.replay.storage == StorageKind::Disk {
+        if self.draft.replay.storage != StorageKind::Memory {
             items.push(row(t.disk_folder, input(&self.fields.disk_folder)).into_any_element());
         }
         section(t.buffer_title, items, cx)
