@@ -89,7 +89,6 @@ texts! {
     hotkey_menu: "Open menu", "Menü öffnen";
     general_title: "General", "Allgemein";
     language: "Language", "Sprache";
-    language_auto: "System", "System";
     save: "Save", "Speichern";
     discard: "Discard", "Verwerfen";
     saved: "Saved.", "Gespeichert.";

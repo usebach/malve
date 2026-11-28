@@ -5,7 +5,6 @@ use std::path::Path;
 use std::process::Command;
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, SIZE};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{
     BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, ReleaseDC,
@@ -266,11 +265,6 @@ pub fn focus_own_windows() {
         let _ = unsafe { SetForegroundWindow(window) };
     }
 }
-pub fn system_language_is_german() -> bool {
-    // The low ten bits are the primary language; 7 is German.
-    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

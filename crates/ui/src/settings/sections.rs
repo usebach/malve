@@ -194,9 +194,8 @@ impl SettingsPage {
         let language = self.pick(
             "language",
             vec![
-                (Language::Auto, t.language_auto.into()),
-                (Language::De, "Deutsch".into()),
                 (Language::En, "English".into()),
+                (Language::De, "Deutsch".into()),
             ],
             &self.draft.app.language,
             |page, value| page.draft.app.language = value,

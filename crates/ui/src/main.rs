@@ -64,7 +64,7 @@ fn main() {
     let language = Settings::load_or_create(&config)
         .map(|s| s.app.language)
         .unwrap_or_default();
-    let texts = if language.is_german(platform::system_language_is_german()) {
+    let texts = if language.is_german() {
         &text::DE
     } else {
         &text::EN

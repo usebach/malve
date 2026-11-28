@@ -44,8 +44,7 @@ fn start_engine(settings: &Settings) -> Result<(Engine, Receiver<Notice>), Strin
 }
 
 fn is_german(settings: &Settings) -> bool {
-    let system = malve_windows::system_language_is_german();
-    settings.app.language.is_german(system)
+    settings.app.language.is_german()
 }
 
 impl Service {

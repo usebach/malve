@@ -134,21 +134,17 @@ impl Default for Hotkeys {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
-    /// Follow the system.
+    /// English unless German is chosen. Older files said "auto", which
+    /// followed the system; they now get English too.
     #[default]
-    Auto,
+    #[serde(alias = "auto")]
     En,
     De,
 }
 
 impl Language {
-    /// Whether to show German, given what the system is set to.
-    pub fn is_german(self, system_german: bool) -> bool {
-        match self {
-            Language::Auto => system_german,
-            Language::En => false,
-            Language::De => true,
-        }
+    pub fn is_german(self) -> bool {
+        self == Language::De
     }
 }
 
@@ -334,5 +330,12 @@ mod tests {
         let settings = Settings::parse("[capture]\nsource = \"display:2\"").unwrap();
         assert_eq!(settings.source().unwrap(), Source::Display(2));
         assert_eq!(settings.replay.seconds, 60);
+    }
+
+    #[test]
+    fn older_files_that_followed_the_system_get_english() {
+        let settings = Settings::parse("[app]\nlanguage = \"auto\"").unwrap();
+        assert_eq!(settings.app.language, Language::En);
+        assert!(!settings.app.language.is_german());
     }
 }

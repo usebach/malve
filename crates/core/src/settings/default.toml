@@ -43,5 +43,5 @@ toggle_recording = "Ctrl+F8"
 open_menu = "Shift+F8"
 
 [app]
-# "auto", "en" or "de"
-language = "auto"
+# "en" or "de"
+language = "en"

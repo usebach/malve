@@ -26,7 +26,7 @@ mod windows_impl {
 
     pub use malve_windows::{
         focus_own_windows, hide_own_windows_from_capture, keep_own_windows_on_top, open, recycle,
-        show_in_folder, system_language_is_german,
+        show_in_folder,
     };
 
     pub fn has_focus() -> bool {
@@ -107,9 +107,6 @@ mod fallback {
     }
     pub fn show_in_folder(_: &Path) -> Result<(), String> {
         Err(UNSUPPORTED.into())
-    }
-    pub fn system_language_is_german() -> bool {
-        false
     }
     pub fn focus_own_windows() {}
     pub fn has_focus() -> bool {
