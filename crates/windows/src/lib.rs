@@ -7,6 +7,7 @@
 
 #![cfg(windows)]
 
+mod d3d;
 mod target;
 
 pub use target::{Display, displays};
