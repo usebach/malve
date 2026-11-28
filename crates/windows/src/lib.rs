@@ -11,10 +11,12 @@ mod capture;
 mod convert;
 mod d3d;
 mod encoder;
+mod pipe;
 mod session;
 mod shell;
 mod target;
 
+pub use pipe::send;
 pub use session::{Session, Stats};
 pub use shell::{Event, SingleInstance, run_event_loop};
 pub use target::{Display, displays};
