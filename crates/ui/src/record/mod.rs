@@ -4,6 +4,7 @@
 //! to the recorder's `--stats`, where they help someone measuring.
 
 mod last;
+mod recording;
 mod timeline;
 
 use gpui_kit::assets::IconName;
@@ -174,45 +175,6 @@ impl RecordPage {
             .child(lengths)
     }
 
-    /// Recording into one file, as a single line between two rules.
-    fn recording(&self, status: &Status, cx: &mut Context<Self>) -> Div {
-        let t = self.texts;
-        let key = shortcut(self.keys.toggle_recording.clone());
-        let (state, button) = match status.recording_seconds {
-            Some(seconds) => (
-                h_flex()
-                    .gap_3()
-                    .child(div().size_2p5().rounded_full().bg(cx.theme().danger))
-                    .child(t.recording_now)
-                    .child(muted(clock(seconds), cx)),
-                self.button("record", Request::Record { on: false }, cx)
-                    .danger()
-                    .icon(IconName::Square)
-                    .label(t.record_stop)
-                    .child(key),
-            ),
-            None => (
-                h_flex()
-                    .gap_3()
-                    .child(div().size_2p5().rounded_full().bg(cx.theme().input))
-                    .child(muted(t.record_idle, cx).text_base()),
-                self.button("record", Request::Record { on: true }, cx)
-                    .outline()
-                    .icon(IconName::CircleDot)
-                    .label(t.record_start)
-                    .child(key),
-            ),
-        };
-        h_flex()
-            .py_5()
-            .justify_between()
-            .border_t_1()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(state)
-            .child(button)
-    }
-
     /// Something is wrong: said once, at the top, in red.
     fn problem(&self, problem: String, cx: &App) -> Div {
         h_flex()
@@ -248,10 +210,21 @@ impl RecordPage {
             )
     }
 
+    /// The replay buffer as a panel: the time, the strip, the saves.
     fn buffer(&self, status: &Status, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
         v_flex()
+            // Twice the room of the recording panel beside it.
+            .flex_grow(2.0)
+            .flex_shrink(1.0)
+            .flex_basis(px(0.0))
+            .min_w(px(480.0))
+            .p_6()
             .gap_5()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
             .child(self.headline(status, cx))
             .child(timeline(status, t.now, cx))
             .when(status.limited_by_memory, |d| {
@@ -287,8 +260,14 @@ impl Render for RecordPage {
                     .when_some(problem, |content, problem| {
                         content.child(self.problem(problem, cx))
                     })
-                    .child(self.buffer(&status, cx))
-                    .child(self.recording(&status, cx))
+                    .child(
+                        h_flex()
+                            .items_stretch()
+                            .flex_wrap()
+                            .gap_4()
+                            .child(self.buffer(&status, cx))
+                            .child(self.recording(&status, cx)),
+                    )
                     .children(self.last_saved(cx))
             }
         };
