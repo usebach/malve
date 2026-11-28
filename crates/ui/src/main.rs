@@ -1,6 +1,7 @@
 //! The Malve interface.
 
 mod library;
+mod menu;
 mod platform;
 mod record;
 mod recorder;
