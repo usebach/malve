@@ -41,6 +41,8 @@ pub(crate) struct Capture {
     session: GraphicsCaptureSession,
     pool_size: SizeInt32,
     closed: Arc<AtomicBool>,
+    item: GraphicsCaptureItem,
+    closed_handler: i64,
     latest: Option<Latest>,
 }
 
@@ -64,7 +66,7 @@ impl Capture {
 
         let closed = Arc::new(AtomicBool::new(false));
         let flag = closed.clone();
-        item.Closed(
+        let closed_handler = item.Closed(
             &TypedEventHandler::<GraphicsCaptureItem, IInspectable>::new(move |_, _| {
                 flag.store(true, Ordering::Relaxed);
                 Ok(())
@@ -79,6 +81,8 @@ impl Capture {
             session,
             pool_size: size,
             closed,
+            item: item.clone(),
+            closed_handler,
             latest: None,
         })
     }
@@ -154,6 +158,7 @@ impl Capture {
 
 impl Drop for Capture {
     fn drop(&mut self) {
+        let _ = self.item.RemoveClosed(self.closed_handler);
         let _ = self.session.Close();
         let _ = self.pool.Close();
     }
