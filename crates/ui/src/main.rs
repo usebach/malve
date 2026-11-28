@@ -17,6 +17,7 @@ mod widgets;
 
 use std::path::PathBuf;
 
+use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 use malve_core::settings::Settings;
 
@@ -103,11 +104,12 @@ fn open_main(
             cx,
         ))),
         window_min_size: Some(size(px(760.0), px(480.0))),
+        // The window draws its own title bar, so it reads as one surface.
         titlebar: Some(TitlebarOptions {
             title: Some("Malve".into()),
-            ..Default::default()
+            ..TitleBar::title_bar_options()
         }),
-        ..Default::default()
+        ..TitleBar::window_options()
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| MainView::new(page, recorder, config, texts, window, cx))

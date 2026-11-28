@@ -19,7 +19,9 @@ texts! {
 
     connecting: "Starting Malve…", "Malve wird gestartet…";
     offline: "The recorder is not running.", "Der Aufnahmedienst läuft nicht.";
+    offline_short: "Not running", "Läuft nicht";
     start_recorder: "Start recorder", "Dienst starten";
+    off: "Off", "Aus";
 
     replay_title: "Replay buffer", "Replay-Puffer";
     replay_on: "On: the last moments are always kept", "An: die letzten Momente werden immer behalten";

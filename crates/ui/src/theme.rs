@@ -115,6 +115,11 @@ fn edit(theme: &mut Theme) {
     c.list_active_border = colour(LINE);
 }
 
+/// The brand colour, for what is live.
+pub fn live(_: &App) -> Hsla {
+    colour(MAUVE)
+}
+
 /// The sunken area inside a frame.
 pub fn inset(_: &App) -> Hsla {
     colour(INSET)
