@@ -54,6 +54,17 @@ impl Clip {
     pub fn bytes(&self) -> u64 {
         self.groups.iter().map(|g| g.len() as u64).sum()
     }
+
+    /// Keeps only about the last `length`: from the latest group that still
+    /// covers all of it.
+    pub fn keep_last(&mut self, length: Duration) {
+        let Some(end) = self.groups.last().map(|g| g.end()) else {
+            return;
+        };
+        let wanted = end.saturating_sub(length);
+        let first = self.groups.iter().rposition(|g| g.start() <= wanted);
+        self.groups.drain(..first.unwrap_or(0));
+    }
 }
 
 pub fn frame_duration(fps: u32) -> Duration {
@@ -93,6 +104,12 @@ impl ReplayBuffer {
             next_file: 0,
             limited_by_memory: false,
         })
+    }
+
+    /// Changes the window and memory limit while keeping the footage. A
+    /// smaller limit takes effect with the next frame.
+    pub fn set_limits(&mut self, limits: Limits) {
+        self.limits = limits;
     }
 
     /// Starts over for a new stream.

@@ -78,6 +78,20 @@ fn never_exceeds_the_memory_limit() {
 }
 
 #[test]
+fn keeps_only_the_last_part_when_asked() {
+    let mut buffer = buffer(60, usize::MAX, Storage::Memory);
+    fill(&mut buffer, 95, 10);
+    let mut clip = buffer.snapshot().unwrap();
+    clip.keep_last(Duration::from_secs(3));
+    assert!(clip.duration() >= Duration::from_secs(3));
+    assert!(clip.duration() <= Duration::from_secs(4));
+    // Asking for more than there is keeps everything.
+    let mut all = buffer.snapshot().unwrap();
+    all.keep_last(Duration::from_secs(100));
+    assert_eq!(all.duration(), buffer.duration());
+}
+
+#[test]
 fn ignores_frames_before_the_first_keyframe() {
     let mut buffer = buffer(5, usize::MAX, Storage::Memory);
     buffer.push(&frame(3, 10)).unwrap();
