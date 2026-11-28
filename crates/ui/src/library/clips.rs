@@ -14,7 +14,7 @@ use crate::platform;
 /// Most clips listed, newest first, so a huge folder stays quick.
 pub const MAX_CLIPS: usize = 300;
 /// Width asked of the thumbnail provider.
-const THUMBNAIL_WIDTH: u32 = 384;
+const THUMBNAIL_WIDTH: u32 = 640;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipFile {

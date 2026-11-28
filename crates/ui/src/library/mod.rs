@@ -21,7 +21,7 @@ use crate::recorder::Recorder;
 use crate::text::Texts;
 
 /// Previews kept in memory, newest clips first.
-const MAX_PREVIEWS: usize = 150;
+const MAX_PREVIEWS: usize = 100;
 
 /// The clip being looked at, with the controls to edit it.
 pub struct Selection {
