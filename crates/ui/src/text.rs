@@ -77,6 +77,10 @@ texts! {
     seconds: "Length (seconds)", "Dauer (Sekunden)";
     storage: "Keep it in", "Zwischenspeichern in";
     storage_auto: "Automatic", "Automatisch";
+    space_needed: "Space needed", "Platzbedarf";
+    up_to: "Up to", "Bis zu";
+    on_disk: "on disk", "auf der Festplatte";
+    in_memory: "in memory", "im Arbeitsspeicher";
     storage_memory: "Memory", "Arbeitsspeicher";
     storage_disk: "Disk", "Festplatte";
     memory_limit: "Memory limit (MB)", "Speicherlimit (MB)";

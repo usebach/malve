@@ -11,7 +11,7 @@ use malve_core::settings::{Language, Quality, StorageKind};
 
 use super::SettingsPage;
 use super::form::SourceKind;
-use crate::widgets::{choice, frame, row, rows, switch};
+use crate::widgets::{choice, frame, muted, row, rows, switch};
 
 /// Typed values share one width, so the rows line up.
 const INPUT_WIDTH: f32 = 320.0;
@@ -133,6 +133,33 @@ impl SettingsPage {
         section(t.video_title, items, cx)
     }
 
+    /// How much room the buffer will take and where, from what is typed
+    /// so far, so a long buffer's cost is visible before saving it.
+    fn space_needed(&self, cx: &App) -> String {
+        let t = self.texts;
+        let mut preview = self.draft.clone();
+        let number = |state: &Entity<InputState>| state.read(cx).value().trim().parse().ok();
+        if let Some(seconds) = number(&self.fields.seconds) {
+            preview.replay.seconds = seconds;
+        }
+        if let Some(limit) = number(&self.fields.memory_limit) {
+            preview.replay.memory_limit_mb = limit as usize;
+        }
+        if let Some(mbps) = number(&self.fields.bitrate) {
+            preview.video.bitrate_mbps = u32::try_from(mbps).unwrap_or(u32::MAX);
+        }
+        let place = if preview.uses_disk() {
+            t.on_disk
+        } else {
+            t.in_memory
+        };
+        format!(
+            "{} {} {place}",
+            t.up_to,
+            size(preview.estimated_footage_bytes())
+        )
+    }
+
     pub(super) fn buffer_section(&self, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
         let storage = self.pick(
@@ -149,6 +176,7 @@ impl SettingsPage {
         let mut items = vec![
             row(t.seconds, input(&self.fields.seconds)).into_any_element(),
             row(t.storage, storage).into_any_element(),
+            row(t.space_needed, muted(self.space_needed(cx), cx)).into_any_element(),
             row(t.memory_limit, input(&self.fields.memory_limit)).into_any_element(),
         ];
         if self.draft.replay.storage != StorageKind::Memory {
@@ -207,5 +235,25 @@ impl SettingsPage {
             vec![row(t.language, language).into_any_element()],
             cx,
         )
+    }
+}
+
+/// Bytes as megabytes below a gigabyte and as gigabytes above.
+fn size(bytes: u64) -> String {
+    match bytes as f64 / 1e9 {
+        gb if gb >= 1.0 => format!("{gb:.1} GB"),
+        gb => format!("{:.0} MB", gb * 1000.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: GPUI has its own `test` macro.
+    use super::size;
+
+    #[test]
+    fn writes_sizes_in_a_readable_unit() {
+        assert_eq!(size(163_000_000), "163 MB");
+        assert_eq!(size(3_240_000_000), "3.2 GB");
     }
 }
