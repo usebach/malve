@@ -1,9 +1,10 @@
 //! Small pieces shared by the pages and the menu.
 
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+
+use crate::theme;
 
 /// A bordered block with a heading.
 pub fn card(title: impl Into<SharedString>, cx: &App) -> Div {
@@ -17,6 +18,12 @@ pub fn card(title: impl Into<SharedString>, cx: &App) -> Div {
         .child(div().font_weight(FontWeight::SEMIBOLD).child(title.into()))
 }
 
+/// A label above a control.
+pub fn field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {
+    v_flex().gap_1p5().child(muted(label, cx)).child(control)
+}
+
+/// Text in the quieter colour.
 pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .text_sm()
@@ -24,12 +31,7 @@ pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// A label above a control.
-pub fn field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {
-    v_flex().gap_1p5().child(muted(label, cx)).child(control)
-}
-
-/// One choice out of a few, as a row of buttons.
+/// One choice out of a few, as a segmented control.
 pub fn choice<T: Clone + PartialEq + 'static, V: 'static>(
     id: &'static str,
     options: impl IntoIterator<Item = (T, SharedString)>,
@@ -37,34 +39,67 @@ pub fn choice<T: Clone + PartialEq + 'static, V: 'static>(
     pick: impl Fn(&mut V, T, &mut Context<V>) + Clone + 'static,
     cx: &mut Context<V>,
 ) -> Div {
-    let buttons = options
+    let (quiet, text, raised, border) = (
+        cx.theme().muted_foreground,
+        cx.theme().foreground,
+        theme::raised(cx),
+        cx.theme().border,
+    );
+    let segments = options
         .into_iter()
         .enumerate()
         .map(|(index, (value, label))| {
             let active = value == *selected;
             let pick = pick.clone();
-            Button::new((id, index))
-                .label(label)
-                .small()
-                .selected(active)
-                .map(|b| if active { b.primary() } else { b.outline() })
+            div()
+                .id((id, index))
+                .h(px(26.0))
+                .px_2p5()
+                .flex()
+                .items_center()
+                .rounded(px(6.0))
+                .text_sm()
+                .border_1()
+                .cursor_pointer()
+                .map(|d| {
+                    if active {
+                        d.bg(raised).border_color(border).text_color(text)
+                    } else {
+                        d.border_color(transparent_black())
+                            .text_color(quiet)
+                            .hover(|d| d.text_color(text))
+                    }
+                })
+                .child(label)
                 .on_click(cx.listener(move |view, _, _, cx| {
                     pick(view, value.clone(), cx);
                     cx.notify();
                 }))
         });
-    h_flex().flex_wrap().gap_1p5().children(buttons)
+    h_flex()
+        .flex_wrap()
+        .p(px(2.0))
+        .gap(px(2.0))
+        .rounded(px(8.0))
+        .bg(theme::inset(cx))
+        .border_1()
+        .border_color(border)
+        .children(segments)
 }
 
 /// A key combination as it looks on a keyboard.
 pub fn key(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
+        .h(px(20.0))
         .px_1p5()
-        .rounded_sm()
+        .flex()
+        .items_center()
+        .rounded(px(5.0))
         .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().secondary)
+        .border_color(cx.theme().input)
+        .bg(theme::raised(cx))
         .text_xs()
+        .text_color(cx.theme().muted_foreground)
         .child(text.into())
 }
 
