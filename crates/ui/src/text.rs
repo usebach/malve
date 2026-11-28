@@ -75,6 +75,7 @@ texts! {
     buffer_title: "Replay buffer", "Replay-Puffer";
     seconds: "Length (seconds)", "Dauer (Sekunden)";
     storage: "Keep it in", "Zwischenspeichern in";
+    storage_auto: "Automatic", "Automatisch";
     storage_memory: "Memory", "Arbeitsspeicher";
     storage_disk: "Disk", "Festplatte";
     memory_limit: "Memory limit (MB)", "Speicherlimit (MB)";

@@ -138,6 +138,7 @@ impl SettingsPage {
         let storage = self.pick(
             "storage",
             vec![
+                (StorageKind::Auto, t.storage_auto.into()),
                 (StorageKind::Memory, t.storage_memory.into()),
                 (StorageKind::Disk, t.storage_disk.into()),
             ],
