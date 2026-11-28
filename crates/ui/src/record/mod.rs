@@ -73,6 +73,7 @@ impl RecordPage {
             _observe: observe,
         };
         page.reload_keys();
+        page.find_newest(cx);
         page
     }
 

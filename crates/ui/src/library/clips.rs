@@ -26,6 +26,29 @@ pub struct ClipFile {
     pub duration: Option<Duration>,
 }
 
+/// The newest MP4 file in the folder, without reading any of them. Reads
+/// the disk.
+pub fn newest(folder: &Path) -> Option<PathBuf> {
+    fs::read_dir(folder)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+        })
+        .filter_map(|entry| {
+            let info = entry.metadata().ok()?;
+            if !info.is_file() {
+                return None;
+            }
+            Some((info.modified().ok()?, entry.path()))
+        })
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, path)| path)
+}
+
 /// The MP4 files in the folder, newest first. Reads the disk.
 pub fn scan(folder: &Path) -> Vec<ClipFile> {
     let Ok(entries) = fs::read_dir(folder) else {
@@ -116,6 +139,7 @@ mod tests {
         fs::write(folder.join("b.txt"), b"no").unwrap();
         let clips = scan(&folder);
         assert_eq!(clips.len(), 1);
+        assert_eq!(newest(&folder), Some(folder.join("a.mp4")));
         assert_eq!((clips[0].name.as_str(), clips[0].duration), ("a", None));
         fs::remove_dir_all(&folder).unwrap();
         assert!(scan(&folder).is_empty());

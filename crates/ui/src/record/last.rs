@@ -11,6 +11,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::RecordPage;
+use malve_core::settings::Settings;
+
 use crate::library::clips;
 use crate::platform;
 use crate::widgets::muted;
@@ -33,18 +35,43 @@ impl RecordPage {
             .status
             .as_ref()
             .and_then(|s| s.last_saved.clone());
-        if newest.as_ref() == self.last.as_ref().map(|l| &l.path) {
-            return;
+        // Until the recorder saves something, the clip found on disk stays.
+        if let Some(path) = newest
+            && Some(&path) != self.last.as_ref().map(|l| &l.path)
+        {
+            self.show_clip(path, cx);
         }
+    }
+
+    /// Looks for the newest clip in the clip folder, so the page shows one
+    /// right after a restart too.
+    pub(super) fn find_newest(&mut self, cx: &mut Context<Self>) {
+        let Ok(folder) = Settings::load_or_create(&self.config).and_then(|s| s.output_folder())
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move { clips::newest(&folder) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(path) = found
+                    && this.last.is_none()
+                {
+                    this.show_clip(path, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn show_clip(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if let Some(LastClip {
             picture: Some(old), ..
         }) = self.last.take()
         {
             cx.drop_image(old, None);
         }
-        let Some(path) = newest else {
-            return;
-        };
         self.last = Some(LastClip {
             path: path.clone(),
             picture: None,
