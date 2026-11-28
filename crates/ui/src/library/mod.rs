@@ -1,6 +1,6 @@
 //! The clip library: a grid of previews with the selected clip beside it.
 
-mod clips;
+pub(crate) mod clips;
 mod detail;
 mod grid;
 

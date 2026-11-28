@@ -32,6 +32,7 @@ texts! {
     record_stop: "Stop recording", "Aufnahme stoppen";
     recording_now: "Recording", "Nimmt auf";
     memory_short: "The memory limit makes the buffer shorter than chosen.", "Das Speicherlimit macht den Puffer kürzer als eingestellt.";
+    last_saved: "Last saved", "Zuletzt gespeichert";
     now: "Now", "Jetzt";
     play: "Play", "Abspielen";
     show_folder: "Show in folder", "Im Ordner zeigen";

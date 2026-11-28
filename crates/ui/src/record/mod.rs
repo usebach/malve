@@ -1,8 +1,9 @@
 //! The record page. It has one job, saving what just happened: the replay
-//! buffer as a strip of time with the save buttons under it, and recording
-//! into one file. Figures about memory and frames are left
+//! buffer as a strip of time with the save buttons under it, recording into
+//! one file, and the clip saved last. Figures about memory and frames are left
 //! to the recorder's `--stats`, where they help someone measuring.
 
+mod last;
 mod timeline;
 
 use gpui_kit::assets::IconName;
@@ -18,6 +19,7 @@ use crate::recorder::Recorder;
 use crate::text::Texts;
 use crate::widgets::{choice, clock, muted, page, page_header, switch};
 
+use last::LastClip;
 use timeline::timeline;
 
 pub const LENGTHS: [u64; 5] = [30, 60, 120, 300, 600];
@@ -41,6 +43,8 @@ pub struct RecordPage {
     texts: &'static Texts,
     /// Read from the file when the page is shown, not on every frame.
     keys: Hotkeys,
+    last: Option<LastClip>,
+    loading: Task<()>,
     _observe: Subscription,
 }
 
@@ -51,12 +55,17 @@ impl RecordPage {
         texts: &'static Texts,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observe = cx.observe(&recorder, |_, _, cx| cx.notify());
+        let observe = cx.observe(&recorder, |this, _, cx| {
+            this.follow_last_saved(cx);
+            cx.notify();
+        });
         let mut page = Self {
             recorder,
             config,
             texts,
             keys: Hotkeys::default(),
+            last: None,
+            loading: Task::ready(()),
             _observe: observe,
         };
         page.reload_keys();
@@ -277,6 +286,7 @@ impl Render for RecordPage {
                     })
                     .child(self.buffer(&status, cx))
                     .child(self.recording(&status, cx))
+                    .children(self.last_saved(cx))
             }
         };
         div().size_full().overflow_y_scrollbar().child(content)
