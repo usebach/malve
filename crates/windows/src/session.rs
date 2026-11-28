@@ -275,7 +275,20 @@ fn run(
 
         // Before the first picture arrives there is nothing to record.
         if let Some(latest) = capture.latest() {
-            match encoder.surface().map_err(fail("The encoder failed"))? {
+            // A GPU resting at low clocks can take a little longer than one
+            // frame. This one then waits, until the next is due, instead of
+            // being thrown away.
+            let mut free = encoder.surface().map_err(fail("The encoder failed"))?;
+            while free.is_none() && start.elapsed() < at(index + 1) {
+                timer
+                    .sleep(Duration::from_millis(1))
+                    .map_err(fail("The frame timer failed"))?;
+                encoder
+                    .pump(&mut deliver)
+                    .map_err(fail("The encoder failed"))?;
+                free = encoder.surface().map_err(fail("The encoder failed"))?;
+            }
+            match free {
                 Some(surface) => {
                     converter
                         .convert(latest, &surface.texture, surface.slice)
