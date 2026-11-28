@@ -121,6 +121,19 @@ pub fn field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App
     v_flex().gap_1p5().child(muted(label, cx)).child(control)
 }
 
+/// Malve's mark: a record dot on a mallow-coloured tile.
+pub fn mark(cx: &App) -> Div {
+    div()
+        .size(px(16.0))
+        .flex_none()
+        .rounded(px(5.0))
+        .bg(theme::live(cx))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().size(px(6.0)).rounded_full().bg(cx.theme().background))
+}
+
 /// Text in the quieter colour.
 pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
     div()

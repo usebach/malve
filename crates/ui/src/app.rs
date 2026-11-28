@@ -14,7 +14,7 @@ use crate::recorder::Recorder;
 use crate::settings::SettingsPage;
 use crate::text::Texts;
 use crate::theme;
-use crate::widgets::clock;
+use crate::widgets::{clock, mark};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -152,15 +152,12 @@ impl Render for MainView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.texts;
         let title_bar = TitleBar::new().child(
-            h_flex()
-                .gap_2()
-                .child(div().size(px(14.0)).rounded(px(4.0)).bg(theme::live(cx)))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Malve"),
-                ),
+            h_flex().gap_2().child(mark(cx)).child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Malve"),
+            ),
         );
         let sidebar = v_flex()
             .w(px(200.0))
