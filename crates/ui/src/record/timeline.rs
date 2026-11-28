@@ -30,7 +30,8 @@ pub fn timeline(status: &Status, now: &'static str, cx: &App) -> Div {
     } else {
         cx.theme().muted_foreground
     };
-    let off = cx.theme().secondary;
+    // Empty time still reads as a strip, a step above the panel.
+    let off = cx.theme().input.opacity(0.7);
     let segments = (0..SEGMENTS).map(|index| {
         let kept = index >= SEGMENTS - lit;
         div()
