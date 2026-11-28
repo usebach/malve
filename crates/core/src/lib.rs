@@ -8,4 +8,5 @@ pub mod buffer;
 pub mod media;
 pub mod mp4;
 pub mod nal;
+pub mod naming;
 pub mod settings;
