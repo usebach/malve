@@ -202,10 +202,29 @@ impl Service {
         let mut changed = self.settings.clone();
         changed.replay.seconds = seconds;
         changed.save(&self.path)?;
+        let options = engine_options(&changed)?;
+        // A longer buffer can move from memory to disk under "auto".
+        let storage_changed = options.storage != self.settings.storage()?;
         self.settings = changed;
-        self.engine
-            .remote()
-            .set_options(engine_options(&self.settings)?);
+        if storage_changed {
+            self.restart_engine()?;
+        } else {
+            self.engine.remote().set_options(options);
+        }
+        Ok(())
+    }
+
+    /// Starts a new engine for a new kind of storage. The footage kept so
+    /// far is in the old kind, so it is let go.
+    fn restart_engine(&mut self) -> Result<(), String> {
+        self.stop_session();
+        // The old engine finishes its files before the new one clears the
+        // buffer folder.
+        let (engine, notices) = start_engine(&self.settings)?;
+        self.engine = engine;
+        self.notices = notices;
+        self.retry_at = Instant::now();
+        self.supervise();
         Ok(())
     }
 
@@ -220,12 +239,7 @@ impl Service {
         self.problem = None;
 
         if storage_changed {
-            self.stop_session();
-            // The old engine finishes its files before the new one clears
-            // the buffer folder.
-            let (engine, notices) = start_engine(&self.settings)?;
-            self.engine = engine;
-            self.notices = notices;
+            self.restart_engine()?;
         } else {
             self.engine.remote().set_options(options);
             if capture_changed {
