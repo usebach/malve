@@ -1,15 +1,38 @@
 //! The MP4 box tree for a single video track (ISO/IEC 14496-12).
 
-use std::time::Duration;
-
-use crate::buffer::{Clip, frame_duration};
-
-use super::codec;
-
-/// Ticks per second. Divides evenly by all common frame rates.
-const TIMESCALE: u32 = 90_000;
 /// Movie header time scale.
 const MOVIE_TIMESCALE: u32 = 1_000;
+
+/// One frame in the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Entry {
+    /// In ticks of the track's time scale.
+    pub duration: u32,
+    pub size: u32,
+    pub keyframe: bool,
+}
+
+/// Everything the index of a file says about its video.
+#[derive(Debug, Clone)]
+pub(super) struct Track {
+    pub width: u32,
+    pub height: u32,
+    /// Ticks per second.
+    pub timescale: u32,
+    /// The complete codec description box (`avc1` or `hvc1`).
+    pub codec: Vec<u8>,
+    pub frames: Vec<Entry>,
+}
+
+impl Track {
+    pub fn ticks(&self) -> u64 {
+        self.frames.iter().map(|f| u64::from(f.duration)).sum()
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.frames.iter().map(|f| u64::from(f.size)).sum()
+    }
+}
 
 /// A box: four byte length, four letter name, content.
 pub(super) fn boxed(name: &[u8; 4], content: &[&[u8]]) -> Vec<u8> {
@@ -35,69 +58,26 @@ pub(super) fn u32s(values: &[u32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 
-fn ticks(time: Duration) -> u64 {
-    ((time.as_nanos() * u128::from(TIMESCALE) + 500_000_000) / 1_000_000_000) as u64
+pub(super) fn file_type(track: &Track) -> Vec<u8> {
+    let codec = track.codec.get(4..8).unwrap_or(b"avc1");
+    boxed(b"ftyp", &[b"isom", &u32s(&[0x200]), b"isomiso2mp41", codec])
 }
 
-/// Per frame durations, sizes and keyframe numbers.
-struct Index {
-    durations: Vec<u32>,
-    sizes: Vec<u32>,
-    keyframes: Vec<u32>,
-    total: u64,
-}
-
-impl Index {
-    fn new(clip: &Clip) -> Self {
-        let samples = clip.groups.iter().flat_map(|g| g.samples());
-        let samples: Vec<_> = samples.collect();
-        let first = samples.first().map_or(Duration::ZERO, |s| s.pts);
-        // Round positions, not lengths, so errors never add up.
-        let at = |i: usize| ticks(samples[i].pts.saturating_sub(first));
-        let last = ticks(frame_duration(clip.info.fps)).max(1);
-        let durations: Vec<u32> = (0..samples.len())
-            .map(|i| match samples.get(i + 1) {
-                Some(_) => at(i + 1).saturating_sub(at(i)) as u32,
-                None => last as u32,
-            })
-            .collect();
-        Self {
-            total: durations.iter().map(|&d| u64::from(d)).sum(),
-            durations,
-            sizes: samples.iter().map(|s| s.size).collect(),
-            keyframes: (1..)
-                .zip(&samples)
-                .filter(|(_, s)| s.keyframe)
-                .map(|(number, _)| number)
-                .collect(),
-        }
-    }
-}
-
-/// Everything up to the first byte of footage.
-pub(super) fn header(clip: &Clip) -> Vec<u8> {
-    let index = Index::new(clip);
-    let ftyp = boxed(
-        b"ftyp",
-        &[
-            b"isom",
-            &u32s(&[0x200]),
-            b"isomiso2mp41",
-            codec::brand(clip),
-        ],
-    );
-    let media = clip.bytes();
+/// Everything up to the first byte of footage, with the index in front.
+pub(super) fn header(track: &Track) -> Vec<u8> {
+    let ftyp = file_type(track);
+    let media = track.bytes();
     // Offsets need 64 bits only once the file passes 4 GiB.
     let large = media > u64::from(u32::MAX) - (64 << 20);
     let mdat_header = if large { 16 } else { 8 };
 
     // The movie box holds the footage offset, and its size does not depend on
     // the value, so build it once to measure and once for real.
-    let measured = moov(clip, &index, 0, large).len();
+    let measured = movie(track, 0, large).len();
     let offset = (ftyp.len() + measured + mdat_header) as u64;
 
     let mut out = ftyp;
-    out.extend_from_slice(&moov(clip, &index, offset, large));
+    out.extend_from_slice(&movie(track, offset, large));
     if large {
         out.extend_from_slice(&1u32.to_be_bytes());
         out.extend_from_slice(b"mdat");
@@ -109,10 +89,12 @@ pub(super) fn header(clip: &Clip) -> Vec<u8> {
     out
 }
 
-fn moov(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8> {
-    let movie_duration = (index.total * u64::from(MOVIE_TIMESCALE) / u64::from(TIMESCALE)) as u32;
+/// The `moov` box for footage that starts at `offset` in the file.
+pub(super) fn movie(track: &Track, offset: u64, large: bool) -> Vec<u8> {
+    let total = track.ticks();
+    let movie_duration =
+        (total * u64::from(MOVIE_TIMESCALE) / u64::from(track.timescale.max(1))) as u32;
     let identity = u32s(&[0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000]);
-    let (width, height) = (clip.info.width, clip.info.height);
 
     let mvhd = full(
         b"mvhd",
@@ -134,7 +116,7 @@ fn moov(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8> {
             &u32s(&[0, 0, 1, 0, movie_duration, 0, 0]),
             &[0; 8], // layer, group, volume, reserved
             &identity,
-            &u32s(&[width << 16, height << 16]),
+            &u32s(&[track.width << 16, track.height << 16]),
         ],
     );
     let mdhd = full(
@@ -143,8 +125,8 @@ fn moov(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8> {
         0,
         &[
             &[0; 16], // creation and modification time
-            &TIMESCALE.to_be_bytes(),
-            &index.total.to_be_bytes(),
+            &track.timescale.to_be_bytes(),
+            &total.to_be_bytes(),
             &[0x55, 0xc4, 0, 0], // language "und"
         ],
     );
@@ -159,23 +141,24 @@ fn moov(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8> {
     let vmhd = full(b"vmhd", 0, 1, &[&[0; 8]]);
     let minf = boxed(
         b"minf",
-        &[&vmhd, &dinf, &sample_table(clip, index, offset, large)],
+        &[&vmhd, &dinf, &sample_table(track, offset, large)],
     );
     let mdia = boxed(b"mdia", &[&mdhd, &hdlr, &minf]);
     let trak = boxed(b"trak", &[&tkhd, &mdia]);
     boxed(b"moov", &[&mvhd, &trak])
 }
 
-fn sample_table(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8> {
-    let count = index.sizes.len() as u32;
-    let stsd = full(b"stsd", 0, 0, &[&u32s(&[1]), &codec::sample_entry(clip)]);
+fn sample_table(track: &Track, offset: u64, large: bool) -> Vec<u8> {
+    let frames = &track.frames;
+    let count = frames.len() as u32;
+    let stsd = full(b"stsd", 0, 0, &[&u32s(&[1]), &track.codec]);
 
     // Run length encoded: (how many frames, how long each).
     let mut runs: Vec<(u32, u32)> = Vec::new();
-    for &duration in &index.durations {
+    for frame in frames {
         match runs.last_mut() {
-            Some((n, d)) if *d == duration => *n += 1,
-            _ => runs.push((1, duration)),
+            Some((n, d)) if *d == frame.duration => *n += 1,
+            _ => runs.push((1, frame.duration)),
         }
     }
     let runs: Vec<u32> = runs.iter().flat_map(|&(n, d)| [n, d]).collect();
@@ -185,18 +168,22 @@ fn sample_table(clip: &Clip, index: &Index, offset: u64, large: bool) -> Vec<u8>
         0,
         &[&u32s(&[runs.len() as u32 / 2]), &u32s(&runs)],
     );
+
+    let keyframes: Vec<u32> = (1..)
+        .zip(frames)
+        .filter(|(_, f)| f.keyframe)
+        .map(|(number, _)| number)
+        .collect();
     let stss = full(
         b"stss",
         0,
         0,
-        &[
-            &u32s(&[index.keyframes.len() as u32]),
-            &u32s(&index.keyframes),
-        ],
+        &[&u32s(&[keyframes.len() as u32]), &u32s(&keyframes)],
     );
     // All frames sit back to back, so a single chunk describes them.
     let stsc = full(b"stsc", 0, 0, &[&u32s(&[1, 1, count, 1])]);
-    let stsz = full(b"stsz", 0, 0, &[&u32s(&[0, count]), &u32s(&index.sizes)]);
+    let sizes: Vec<u32> = frames.iter().map(|f| f.size).collect();
+    let stsz = full(b"stsz", 0, 0, &[&u32s(&[0, count]), &u32s(&sizes)]);
     let chunks = if large {
         full(b"co64", 0, 0, &[&u32s(&[1]), &offset.to_be_bytes()])
     } else {

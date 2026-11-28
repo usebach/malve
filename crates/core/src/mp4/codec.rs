@@ -1,22 +1,14 @@
 //! The codec description inside the sample table (ISO/IEC 14496-15).
 
-use crate::buffer::Clip;
-use crate::media::Codec;
-use crate::nal;
+use crate::media::{Codec, StreamInfo};
+use crate::nal::{self, ParameterSets};
 
 use super::boxes::{boxed, u32s};
 
-pub(super) fn brand(clip: &Clip) -> &'static [u8] {
-    match clip.info.codec {
-        Codec::H264 => b"avc1",
-        Codec::Hevc => b"hvc1",
-    }
-}
-
-pub(super) fn sample_entry(clip: &Clip) -> Vec<u8> {
-    let (name, config) = match clip.info.codec {
-        Codec::H264 => (b"avc1", avc_config(clip)),
-        Codec::Hevc => (b"hvc1", hevc_config(clip)),
+pub(super) fn sample_entry(info: &StreamInfo, params: &ParameterSets) -> Vec<u8> {
+    let (name, config) = match info.codec {
+        Codec::H264 => (b"avc1", avc_config(params)),
+        Codec::Hevc => (b"hvc1", hevc_config(params)),
     };
     let size = |v: u32| (v as u16).to_be_bytes();
     // BT.709 primaries, transfer and matrix, limited range: what the
@@ -28,8 +20,8 @@ pub(super) fn sample_entry(clip: &Clip) -> Vec<u8> {
         &[
             &[0, 0, 0, 0, 0, 0, 0, 1], // reserved, data reference index
             &[0; 16],
-            &size(clip.info.width),
-            &size(clip.info.height),
+            &size(info.width),
+            &size(info.height),
             &u32s(&[0x48_0000, 0x48_0000, 0]), // 72 dpi
             &[0, 1],                           // frames per sample
             &[0; 32],                          // compressor name
@@ -47,8 +39,8 @@ fn sized(unit: &[u8]) -> Vec<u8> {
     out
 }
 
-fn avc_config(clip: &Clip) -> Vec<u8> {
-    let (sps, pps) = (&clip.params.sps, &clip.params.pps);
+fn avc_config(params: &ParameterSets) -> Vec<u8> {
+    let (sps, pps) = (&params.sps, &params.pps);
     let profile = sps.get(1..4).unwrap_or(&[0x64, 0, 0x33]);
     let mut body = vec![1];
     body.extend_from_slice(profile);
@@ -63,8 +55,7 @@ fn avc_config(clip: &Clip) -> Vec<u8> {
     boxed(b"avcC", &[&body])
 }
 
-fn hevc_config(clip: &Clip) -> Vec<u8> {
-    let params = &clip.params;
+fn hevc_config(params: &ParameterSets) -> Vec<u8> {
     // After the 2 byte unit header and one byte of ids comes the 12 byte
     // general profile, tier and level, which hvcC repeats verbatim.
     let raw = nal::unescape(&params.sps);
