@@ -13,8 +13,8 @@ use crate::text::Texts;
 
 mod view;
 
-pub const WIDTH: f32 = 340.0;
-pub const HEIGHT: f32 = 448.0;
+pub const WIDTH: f32 = 380.0;
+pub const HEIGHT: f32 = 376.0;
 /// While the window appears, Windows may move the focus back and forth.
 const SETTLE: Duration = Duration::from_secs(1);
 

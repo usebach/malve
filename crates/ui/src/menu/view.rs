@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use malve_core::ipc::{Request, Status};
@@ -11,7 +11,7 @@ use malve_core::ipc::{Request, Status};
 use super::Menu;
 use crate::record::{LENGTHS, length_label};
 use crate::theme;
-use crate::widgets::{choice, clock, key, mark, muted, switch};
+use crate::widgets::{clock, key, mark, muted, switch};
 
 /// What a line of the menu does when chosen.
 type Run = fn(&mut Menu, &mut Context<Menu>);
@@ -108,13 +108,6 @@ impl Menu {
             ),
             None => (IconName::CircleDot, t.record_start.to_string()),
         };
-        let lengths = choice(
-            "menu-length",
-            LENGTHS.map(|s| (s, length_label(s))),
-            &status.window_seconds,
-            |this: &mut Self, seconds, cx| this.send(Request::Length { seconds }, cx),
-            cx,
-        );
         let save: Run = |this, cx| this.clip(None, cx);
         let save_15: Run = |this, cx| this.clip(Some(15), cx);
         let save_30: Run = |this, cx| this.clip(Some(30), cx);
@@ -147,17 +140,52 @@ impl Menu {
                 cx,
             ))
             .child(self.action("record", record, "R", true, toggle, cx))
+            .child(self.length(status.window_seconds, cx))
+    }
+
+    /// The replay length as a stepper, which fits the narrow menu where six
+    /// segments would not.
+    fn length(&self, seconds: u64, cx: &mut Context<Self>) -> Div {
+        let t = self.texts;
+        let at = LENGTHS
+            .iter()
+            .position(|&l| l >= seconds)
+            .unwrap_or(LENGTHS.len() - 1);
+        let step = |id: &'static str, icon: IconName, to: Option<u64>, cx: &mut Context<Self>| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .icon(icon)
+                .disabled(to.is_none())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(seconds) = to {
+                        this.send(Request::Length { seconds }, cx);
+                    }
+                }))
+        };
+        let shorter = at.checked_sub(1).map(|i| LENGTHS[i]);
+        let longer = LENGTHS.get(at + 1).copied();
+        h_flex()
+            .mt_2()
+            .pt_2()
+            .px_2p5()
+            .justify_between()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(muted(t.length_title, cx))
             .child(
-                v_flex()
-                    .mt_2()
-                    .pt_3()
-                    .px_2p5()
-                    .pb_1()
-                    .gap_2()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .child(muted(t.length_title, cx).text_xs())
-                    .child(lengths),
+                h_flex()
+                    .gap_1()
+                    .child(step("shorter", IconName::ChevronLeft, shorter, cx))
+                    .child(
+                        div()
+                            .min_w(px(56.0))
+                            .flex()
+                            .justify_center()
+                            .text_sm()
+                            .child(length_label(seconds)),
+                    )
+                    .child(step("longer", IconName::ChevronRight, longer, cx)),
             )
     }
 
