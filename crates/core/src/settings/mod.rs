@@ -141,6 +141,17 @@ pub enum Language {
     De,
 }
 
+impl Language {
+    /// Whether to show German, given what the system is set to.
+    pub fn is_german(self, system_german: bool) -> bool {
+        match self {
+            Language::Auto => system_german,
+            Language::En => false,
+            Language::De => true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct App {

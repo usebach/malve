@@ -21,7 +21,7 @@ pub use group::{Group, Sample};
 use crate::media::{Codec, EncodedFrame, StreamInfo};
 use crate::nal::ParameterSets;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Storage {
     Memory,
     /// Closed groups are written into this directory, which Malve owns.

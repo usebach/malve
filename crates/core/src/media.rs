@@ -24,7 +24,7 @@ pub enum Source {
 }
 
 /// Everything a platform needs to start capturing and encoding.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CaptureOptions {
     pub source: Source,
     pub fps: u32,
