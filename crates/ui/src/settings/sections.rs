@@ -3,7 +3,6 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -12,7 +11,7 @@ use malve_core::settings::{Language, Quality, StorageKind};
 
 use super::SettingsPage;
 use super::form::SourceKind;
-use crate::widgets::{choice, frame, row, rows};
+use crate::widgets::{choice, frame, row, rows, switch};
 
 /// Typed values share one width, so the rows line up.
 const INPUT_WIDTH: f32 = 260.0;
@@ -86,7 +85,7 @@ impl SettingsPage {
             |page, value| page.draft.capture.resolution = value,
             cx,
         );
-        let cursor = Switch::new("cursor")
+        let cursor = switch("cursor", cx)
             .checked(self.draft.capture.cursor)
             .accessibility_label(t.cursor)
             .on_click(cx.listener(|page, on: &bool, _, cx| {

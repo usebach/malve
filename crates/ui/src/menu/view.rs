@@ -3,7 +3,6 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -12,7 +11,7 @@ use malve_core::ipc::{Request, Status};
 use super::Menu;
 use crate::record::{LENGTHS, length_label};
 use crate::theme;
-use crate::widgets::{choice, clock, key, mark, muted};
+use crate::widgets::{choice, clock, key, mark, muted, switch};
 
 /// What a line of the menu does when chosen.
 type Run = fn(&mut Menu, &mut Context<Menu>);
@@ -72,9 +71,8 @@ impl Menu {
                     .bg(theme::live(cx))
                     .w(relative((buffered / window).clamp(0.0, 1.0) as f32)),
             );
-        let replay = Switch::new("menu-replay")
+        let replay = switch("menu-replay", cx)
             .checked(status.replay_on)
-            .color(theme::live(cx))
             .small()
             .accessibility_label(t.replay_title)
             .on_click(

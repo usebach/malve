@@ -4,7 +4,6 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -16,7 +15,7 @@ use crate::recorder::Recorder;
 use crate::text::Texts;
 use crate::theme;
 use crate::widgets::{
-    choice, clock, frame, key, megabytes, muted, page, page_header, panel, row, rows, stat,
+    choice, clock, frame, key, megabytes, muted, page, page_header, panel, row, rows, stat, switch,
 };
 
 pub const LENGTHS: [u64; 5] = [30, 60, 120, 300, 600];
@@ -106,9 +105,8 @@ impl RecordPage {
 
     fn replay(&self, status: &Status, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
-        let switch = Switch::new("replay")
+        let toggle = switch("replay", cx)
             .checked(status.replay_on)
-            .color(theme::live(cx))
             .accessibility_label(t.replay_title)
             .on_click(
                 cx.listener(|this, on: &bool, _, cx| this.send(Request::Replay { on: *on }, cx)),
@@ -167,7 +165,7 @@ impl RecordPage {
             });
         frame(
             t.replay_title,
-            Some(switch.into_any_element()),
+            Some(toggle.into_any_element()),
             panel(cx).child(body),
             cx,
         )

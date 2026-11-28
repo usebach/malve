@@ -2,6 +2,7 @@
 //! the same few shapes: a page header, frames with an inset panel, rows inside
 //! them, segmented choices and key caps.
 
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -115,6 +116,12 @@ pub fn mark(cx: &App) -> Div {
         .items_center()
         .justify_center()
         .child(div().size(px(6.0)).rounded_full().bg(cx.theme().background))
+}
+
+/// A switch that fills with the mallow colour when on. The main colour is
+/// as light as its thumb, which would hide it.
+pub fn switch(id: &'static str, cx: &App) -> Switch {
+    Switch::new(id).color(theme::live(cx))
 }
 
 /// Text in the quieter colour.
