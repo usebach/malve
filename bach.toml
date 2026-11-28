@@ -10,15 +10,15 @@ name = "Malve"
 version = "1.0.0"
 publisher = "Malve"
 # The program to start, inside the files folder below.
-executable = "malve.exe"
+executable = "malve-ui.exe"
 # description = "One line about your app."   # also the install page's subtitle
 # website = "https://example.com"
 # icon = "icon.ico"           # the setup file's icon (and the window's logo)
 
 [files]
-# Everything in this folder is installed. Build your app into it first.
-source = "build"
-# exclude = ["*.pdb", "*.log"]
+# Build both programs with `cargo build --release` before packaging.
+source = "target/release"
+exclude = [".*/**", "build/**", "deps/**", "examples/**", "incremental/**", ".cargo-*", "*.d", "*.pdb", "*.rlib"]
 
 [installer]
 # output = "dist/{name}-Setup-{version}.exe"
