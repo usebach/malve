@@ -4,7 +4,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::process::Command;
 
-use windows::Win32::Foundation::{HWND, LPARAM, SIZE};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, SIZE};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{
     BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
@@ -17,8 +17,10 @@ use windows::Win32::UI::Shell::{
     SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL,
-    SetForegroundWindow, SetWindowDisplayAffinity, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
+    AllowSetForegroundWindow, EnumWindows, GetForegroundWindow, GetWindowRect,
+    GetWindowThreadProcessId, HWND_TOPMOST, IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowDisplayAffinity,
+    SetWindowPos, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
 };
 use windows::core::{BOOL, PCWSTR, w};
 
@@ -205,23 +207,65 @@ pub fn hide_own_windows_from_capture() {
     });
 }
 
-/// Brings the visible window of another process to the front.
-pub fn focus_process(process: u32) {
+/// The window a program shows: its largest visible one. GPUI also keeps small
+/// helper windows, and focusing one of those sends the keys nowhere.
+fn main_window(process: u32) -> Option<HWND> {
+    let mut best = None;
+    let mut largest = 0;
     windows_of(process, |window| {
+        let mut area = RECT::default();
+        if unsafe { IsWindowVisible(window) }.as_bool()
+            && unsafe { GetWindowRect(window, &mut area) }.is_ok()
+        {
+            let width = i64::from(area.right - area.left);
+            let size = width * i64::from(area.bottom - area.top);
+            if size > largest {
+                largest = size;
+                best = Some(window);
+            }
+        }
+    });
+    best
+}
+
+/// Brings the window of another process to the front.
+pub fn focus_process(process: u32) {
+    if let Some(window) = main_window(process) {
+        let _ = unsafe { ShowWindow(window, SW_RESTORE) };
+        let _ = unsafe { SetForegroundWindow(window) };
+    }
+}
+
+/// Lets another program take the keyboard focus. Only works while this one
+/// is in the foreground.
+pub fn allow_foreground(process: u32) {
+    let _ = unsafe { AllowSetForegroundWindow(process) };
+}
+
+/// Whether the foreground window belongs to the given process.
+pub fn is_foreground(process: u32) -> bool {
+    let mut owner = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
+    owner == process
+}
+
+/// Puts this program's visible windows above others, including borderless
+/// full screen games.
+pub fn keep_own_windows_on_top() {
+    own_windows(|window| {
         if unsafe { IsWindowVisible(window) }.as_bool() {
-            let _ = unsafe { ShowWindow(window, SW_RESTORE) };
-            let _ = unsafe { SetForegroundWindow(window) };
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
         }
     });
 }
 
 /// Asks for keyboard focus, which a menu opened by a hotkey needs.
 pub fn focus_own_windows() {
-    own_windows(|window| {
+    if let Some(window) = main_window(std::process::id()) {
         let _ = unsafe { SetForegroundWindow(window) };
-    });
+    }
 }
-
 pub fn system_language_is_german() -> bool {
     // The low ten bits are the primary language; 7 is German.
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
