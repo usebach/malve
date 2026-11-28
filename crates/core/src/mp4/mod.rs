@@ -3,12 +3,14 @@
 
 mod boxes;
 mod codec;
+mod read;
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub use read::{MovieInfo, probe};
 
 use crate::buffer::{Clip, frame_duration};
 use boxes::{Entry, Track};
