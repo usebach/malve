@@ -4,6 +4,7 @@ mod library;
 mod platform;
 mod record;
 mod recorder;
+mod settings;
 mod text;
 mod theme;
 mod widgets;
