@@ -92,9 +92,26 @@ impl RecordPage {
         Button::new(id).on_click(cx.listener(move |this, _, _, cx| this.send(request, cx)))
     }
 
-    /// The buffered time in large figures and the switch that keeps it.
-    fn headline(&self, status: &Status, cx: &mut Context<Self>) -> Div {
+    /// The panel's title with the switch that keeps the buffer, the same
+    /// shape as the recording panel's title.
+    fn title(&self, status: &Status, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
+        h_flex()
+            .justify_between()
+            .child(div().font_weight(FontWeight::MEDIUM).child(t.replay_title))
+            .child(
+                switch("replay", cx)
+                    .checked(status.replay_on)
+                    .accessibility_label(t.replay_title)
+                    .on_click(cx.listener(|this, on: &bool, _, cx| {
+                        this.send(Request::Replay { on: *on }, cx)
+                    })),
+            )
+    }
+
+    /// The buffered time in large figures, with the length it fills up to
+    /// chosen beside it.
+    fn headline(&self, status: &Status, cx: &mut Context<Self>) -> Div {
         let window = status.window_seconds.max(1) as f64;
         let colour = if status.replay_on {
             cx.theme().foreground
@@ -118,23 +135,23 @@ impl RecordPage {
                     .text_color(cx.theme().muted_foreground)
                     .child(format!("/ {}", clock(window))),
             );
-        let toggle =
-            h_flex().gap_3().child(div().child(t.replay_title)).child(
-                switch("replay", cx)
-                    .checked(status.replay_on)
-                    .accessibility_label(t.replay_title)
-                    .on_click(cx.listener(|this, on: &bool, _, cx| {
-                        this.send(Request::Replay { on: *on }, cx)
-                    })),
-            );
+        let lengths = choice(
+            "length",
+            LENGTHS.map(|s| (s, length_label(s))),
+            &status.window_seconds,
+            |this: &mut Self, seconds, cx| this.send(Request::Length { seconds }, cx),
+            cx,
+        );
         h_flex()
             .justify_between()
             .items_end()
+            .flex_wrap()
+            .gap_4()
             .child(time)
-            .child(toggle.pb_4())
+            .child(lengths.mb_3())
     }
 
-    /// Save buttons on the left, the length of the buffer on the right.
+    /// The save buttons, the whole buffer first.
     fn saves(&self, status: &Status, cx: &mut Context<Self>) -> Div {
         let t = self.texts;
         let nothing = status.buffered_seconds <= 0.0;
@@ -161,19 +178,7 @@ impl RecordPage {
                 );
             }
         }
-        let lengths = choice(
-            "length",
-            LENGTHS.map(|s| (s, length_label(s))),
-            &status.window_seconds,
-            |this: &mut Self, seconds, cx| this.send(Request::Length { seconds }, cx),
-            cx,
-        );
-        h_flex()
-            .justify_between()
-            .flex_wrap()
-            .gap_4()
-            .child(saves)
-            .child(lengths)
+        saves
     }
 
     /// Something is wrong: said once, at the top, in red.
@@ -226,6 +231,7 @@ impl RecordPage {
             .border_1()
             .border_color(cx.theme().border)
             .bg(cx.theme().popover)
+            .child(self.title(status, cx))
             .child(self.headline(status, cx))
             .child(timeline(status, t.now, cx))
             .when(status.limited_by_memory, |d| {
