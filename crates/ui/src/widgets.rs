@@ -13,7 +13,7 @@ use crate::theme;
 pub const PAGE_WIDTH: f32 = 760.0;
 
 /// The title of a page with its actions on the right.
-pub fn page_header(title: impl Into<SharedString>, actions: impl IntoElement) -> Div {
+pub fn page_header(title: impl IntoElement, actions: impl IntoElement) -> Div {
     h_flex()
         .h(px(36.0))
         .justify_between()
@@ -22,7 +22,7 @@ pub fn page_header(title: impl Into<SharedString>, actions: impl IntoElement) ->
             div()
                 .text_size(px(20.0))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title.into()),
+                .child(title),
         )
         .child(actions)
 }
