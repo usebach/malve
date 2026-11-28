@@ -24,14 +24,11 @@ texts! {
     off: "Off", "Aus";
 
     replay_title: "Replay buffer", "Replay-Puffer";
-    replay_on: "On: the last moments are always kept", "An: die letzten Momente werden immer behalten";
-    replay_off: "Off: nothing is being kept", "Aus: es wird nichts behalten";
-    buffered: "Buffered", "Gepuffert";
     save_clip: "Save clip", "Clip speichern";
     last: "Last", "Letzte";
     length_title: "Replay length", "Replay-Dauer";
     record_title: "Recording", "Aufzeichnung";
-    record_hint: "Writes everything into one file until you stop.", "Schreibt alles in eine Datei, bis du stoppst.";
+    record_idle: "Not recording", "Keine Aufnahme";
     record_start: "Start recording", "Aufnahme starten";
     record_stop: "Stop recording", "Aufnahme stoppen";
     recording_now: "Recording", "Nimmt auf";
