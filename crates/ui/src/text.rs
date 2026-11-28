@@ -98,6 +98,4 @@ texts! {
     saved: "Saved.", "Gespeichert.";
     unsaved: "Unsaved changes", "Ungespeicherte Änderungen";
     not_a_number: "Please enter a whole number:", "Bitte eine ganze Zahl eingeben:";
-
-    menu_hint: "1 clip · 2 last 15 s · 3 last 30 s · R record · Esc close", "1 Clip · 2 letzte 15 s · 3 letzte 30 s · R Aufnahme · Esc zu";
 }
