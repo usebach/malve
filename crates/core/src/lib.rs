@@ -1,0 +1,6 @@
+//! Everything in Malve that behaves the same on every operating system.
+//!
+//! A platform crate captures the screen and encodes it, then hands the
+//! compressed frames to [`engine::Engine`], which keeps them in a
+//! [`buffer::ReplayBuffer`] and writes clips with [`mp4`].
+
