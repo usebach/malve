@@ -6,18 +6,25 @@
 
 mod setup;
 
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use malve_core::media::{EncodedFrame, StreamInfo};
 use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Media::MediaFoundation::{
-    IMFDXGIBuffer, IMFMediaEventGenerator, IMFSample, IMFTransform, IMFVideoSampleAllocatorEx,
-    METransformHaveOutput, METransformNeedInput, MF_E_NO_EVENTS_AVAILABLE,
-    MF_E_SAMPLEALLOCATOR_EMPTY, MF_E_TRANSFORM_STREAM_CHANGE, MF_EVENT_FLAG_NO_WAIT,
-    MF_MT_MPEG_SEQUENCE_HEADER, MFSampleExtension_CleanPoint, MFT_MESSAGE_NOTIFY_END_OF_STREAM,
-    MFT_OUTPUT_DATA_BUFFER,
+    IMFDXGIBuffer, IMFMediaEventGenerator, IMFSample, IMFShutdown, IMFTransform,
+    IMFVideoSampleAllocatorEx, METransformDrainComplete, METransformHaveOutput,
+    METransformNeedInput, MF_E_NO_EVENTS_AVAILABLE, MF_E_SAMPLEALLOCATOR_EMPTY,
+    MF_E_TRANSFORM_STREAM_CHANGE, MF_EVENT_FLAG_NO_WAIT, MF_MT_MPEG_SEQUENCE_HEADER,
+    MFSampleExtension_CleanPoint, MFT_MESSAGE_COMMAND_DRAIN, MFT_MESSAGE_NOTIFY_END_OF_STREAM,
+    MFT_MESSAGE_NOTIFY_END_STREAMING, MFT_MESSAGE_SET_D3D_MANAGER, MFT_OUTPUT_DATA_BUFFER,
 };
 use windows::core::{Interface, Result};
+
+/// Time given to the driver's threads before the encoder is released.
+const SETTLE: Duration = Duration::from_millis(250);
+/// Longer than any encoder needs for the few frames it holds.
+const DRAIN_LIMIT: Duration = Duration::from_millis(500);
 
 pub(crate) struct Encoder {
     transform: IMFTransform,
@@ -162,19 +169,58 @@ impl Encoder {
     }
 }
 
+impl Encoder {
+    /// Lets the transform finish the frames it still holds. Its driver works
+    /// on its own threads, so releasing it while one is busy crashes.
+    fn drain(&mut self) -> Result<()> {
+        unsafe {
+            self.transform
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0)?;
+            self.transform
+                .ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)?;
+        }
+        let deadline = Instant::now() + DRAIN_LIMIT;
+        while Instant::now() < deadline {
+            match unsafe { self.events.GetEvent(MF_EVENT_FLAG_NO_WAIT) } {
+                Ok(event) => {
+                    let kind = unsafe { event.GetType()? };
+                    if kind == METransformDrainComplete.0 as u32 {
+                        break;
+                    }
+                    if kind == METransformHaveOutput.0 as u32 {
+                        // Recording has ended, so the frame is not kept.
+                        self.take_output()?;
+                    }
+                }
+                Err(e) if e.code() == MF_E_NO_EVENTS_AVAILABLE => {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Drop for Encoder {
     fn drop(&mut self) {
+        // Every step is attempted: a broken device fails some of them.
+        let _ = self.drain();
         unsafe {
             let _ = self
                 .transform
-                .ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-            // Releases the driver's encoder session right away.
-            if let Ok(shutdown) = self
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+            let _ = self
                 .transform
-                .cast::<windows::Win32::Media::MediaFoundation::IMFShutdown>()
-            {
+                .ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, 0);
+            let _ = self.allocator.UninitializeSampleAllocator();
+            // Releases the driver's encoder session right away.
+            if let Ok(shutdown) = self.transform.cast::<IMFShutdown>() {
                 let _ = shutdown.Shutdown();
             }
         }
+        // NVIDIA's transform still has work queued for a moment after
+        // Shutdown, and that work crashes if the object is already gone.
+        thread::sleep(SETTLE);
     }
 }
