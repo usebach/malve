@@ -5,9 +5,10 @@ mod sections;
 
 use std::path::PathBuf;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Disableable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use malve_core::ipc::Request;
@@ -18,7 +19,7 @@ use form::{Fields, SourceKind, source_of};
 use crate::platform;
 use crate::recorder::Recorder;
 use crate::text::Texts;
-use crate::widgets::muted;
+use crate::widgets::{page, page_header};
 
 pub struct SettingsPage {
     texts: &'static Texts,
@@ -127,44 +128,73 @@ impl SettingsPage {
     }
 }
 
-impl Render for SettingsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl SettingsPage {
+    /// The bar at the foot of the page. It only appears when there is
+    /// something to save or something to say about the last save.
+    fn save_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
         let t = self.texts;
-        let footer = h_flex()
-            .gap_3()
-            .px_6()
-            .py_3()
-            .border_t_1()
-            .border_color(cx.theme().border)
+        let (icon, note, colour) = match &self.message {
+            Some((message, true)) => (IconName::CircleAlert, message.clone(), cx.theme().danger),
+            Some((message, false)) => (
+                IconName::Check,
+                message.clone(),
+                cx.theme().muted_foreground,
+            ),
+            None if self.dirty => (
+                IconName::Dot,
+                t.unsaved.to_string(),
+                cx.theme().muted_foreground,
+            ),
+            None => return None,
+        };
+        let buttons = h_flex().flex_none().gap_2().when(self.dirty, |d| {
+            d.child(
+                Button::new("discard")
+                    .ghost()
+                    .small()
+                    .label(t.discard)
+                    .on_click(cx.listener(|this, _, window, cx| this.discard(window, cx))),
+            )
             .child(
                 Button::new("save-settings")
                     .primary()
+                    .small()
                     .label(t.save)
-                    .disabled(!self.dirty)
                     .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
             )
-            .child(
-                Button::new("discard")
-                    .ghost()
-                    .label(t.discard)
-                    .disabled(!self.dirty)
-                    .on_click(cx.listener(|this, _, window, cx| this.discard(window, cx))),
-            )
-            .child(match &self.message {
-                Some((message, true)) => div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(message.clone()),
-                Some((message, false)) => muted(message.clone(), cx),
-                None if self.dirty => muted(t.unsaved, cx),
-                None => div(),
-            });
-        let sections = v_flex()
-            .gap_4()
-            .p_6()
-            .max_w(px(720.0))
+        });
+        Some(
+            h_flex()
+                .mx_6()
+                .mb_4()
+                .min_h(px(48.0))
+                .pl_4()
+                .pr_2()
+                .gap_4()
+                .justify_between()
+                .rounded(cx.theme().radius_lg)
+                .border_1()
+                .border_color(cx.theme().input)
+                .bg(cx.theme().popover)
+                .child(
+                    h_flex()
+                        .min_w_0()
+                        .gap_2()
+                        .text_sm()
+                        .text_color(colour)
+                        .child(Icon::new(icon).size_4().flex_none())
+                        .child(note),
+                )
+                .child(buttons),
+        )
+    }
+}
+
+impl Render for SettingsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = self.texts;
+        let sections = page()
+            .child(page_header(t.nav_settings, div()))
             .child(self.capture_section(cx))
             .child(self.video_section(cx))
             .child(self.buffer_section(cx))
@@ -179,6 +209,6 @@ impl Render for SettingsPage {
                     .min_h_0()
                     .child(div().size_full().overflow_y_scrollbar().child(sections)),
             )
-            .child(footer)
+            .children(self.save_bar(cx))
     }
 }
