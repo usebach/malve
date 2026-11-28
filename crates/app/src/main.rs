@@ -3,6 +3,10 @@
 mod args;
 #[cfg(windows)]
 mod recorder;
+#[cfg(windows)]
+mod service;
+#[cfg(windows)]
+mod ui;
 
 use std::process::ExitCode;
 
