@@ -68,9 +68,12 @@ impl Default for Video {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StorageKind {
+    /// Memory while the footage fits in the memory limit, disk beyond it.
+    #[default]
+    Auto,
     Memory,
     Disk,
 }
@@ -89,7 +92,7 @@ impl Default for Replay {
     fn default() -> Self {
         Self {
             seconds: 60,
-            storage: StorageKind::Memory,
+            storage: StorageKind::Auto,
             memory_limit_mb: 512,
             disk_folder: PathBuf::new(),
         }
@@ -276,8 +279,37 @@ impl Settings {
         }
     }
 
+    /// The most footage the replay buffer may hold, in bytes, before the
+    /// picture size is known. "native" counts as 2160p, so the guess errs
+    /// towards too much, and the encoder's peaks count as half again above
+    /// its average.
+    pub fn estimated_footage_bytes(&self) -> u64 {
+        let height = self.height().ok().flatten().unwrap_or(2160);
+        let width = height * 16 / 9;
+        let bits_per_second = match self.video.bitrate_mbps {
+            0 => self
+                .video
+                .quality
+                .bitrate(self.video.codec, width, height, self.capture.fps),
+            mbps => mbps.saturating_mul(1_000_000),
+        };
+        u64::from(bits_per_second) * 3 / 2 / 8 * self.replay.seconds
+    }
+
+    /// Whether the replay buffer keeps its footage on disk.
+    pub fn uses_disk(&self) -> bool {
+        match self.replay.storage {
+            StorageKind::Memory => false,
+            StorageKind::Disk => true,
+            StorageKind::Auto => {
+                let limit = (self.replay.memory_limit_mb as u64).saturating_mul(1 << 20);
+                self.estimated_footage_bytes() > limit
+            }
+        }
+    }
+
     pub fn storage(&self) -> Result<Storage, String> {
-        if self.replay.storage == StorageKind::Memory {
+        if !self.uses_disk() {
             return Ok(Storage::Memory);
         }
         let folder = if self.replay.disk_folder.as_os_str().is_empty() {
@@ -330,6 +362,18 @@ mod tests {
         let settings = Settings::parse("[capture]\nsource = \"display:2\"").unwrap();
         assert_eq!(settings.source().unwrap(), Source::Display(2));
         assert_eq!(settings.replay.seconds, 60);
+    }
+
+    #[test]
+    fn automatic_storage_moves_long_buffers_to_disk() {
+        let mut settings = Settings::default();
+        settings.capture.resolution = "1440p".into();
+        settings.replay.seconds = 30;
+        assert!(!settings.uses_disk(), "30 s of 1440p60 fits in 512 MB");
+        settings.replay.seconds = 600;
+        assert!(settings.uses_disk(), "10 min does not");
+        settings.replay.storage = StorageKind::Memory;
+        assert!(!settings.uses_disk(), "memory chosen by hand stays memory");
     }
 
     #[test]

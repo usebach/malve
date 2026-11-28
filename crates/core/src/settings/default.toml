@@ -21,10 +21,11 @@ bitrate_mbps = 0
 [replay]
 # How much of the past a saved clip contains
 seconds = 60
-# "memory" or "disk"
-storage = "memory"
-# Most memory the footage may use. If it is too little for `seconds`,
-# clips get shorter. With "disk" almost nothing stays in memory.
+# "auto", "memory" or "disk". "auto" keeps the footage in memory while it
+# fits in `memory_limit_mb` and on disk when it does not.
+storage = "auto"
+# Most memory the footage may use. If it is too little for `seconds` in
+# "memory", clips get shorter. On disk almost nothing stays in memory.
 memory_limit_mb = 512
 # Folder for the disk buffer. Empty uses Malve's own folder.
 disk_folder = ""
