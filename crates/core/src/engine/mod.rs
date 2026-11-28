@@ -1,6 +1,10 @@
 //! Owns the replay buffer on its own thread, so neither disk writes nor
 //! saving ever hold up capture.
 
+mod recording;
+#[cfg(test)]
+mod tests;
+
 use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
@@ -10,8 +14,9 @@ use std::time::{Duration, Instant};
 use chrono::Local;
 
 use crate::buffer::{Clip, Limits, ReplayBuffer, Storage};
-use crate::media::{CaptureEvent, CaptureSink};
+use crate::media::{CaptureEvent, CaptureSink, StreamInfo};
 use crate::{mp4, naming};
+use recording::Recording;
 
 /// Frames the engine may fall behind by before capture has to wait.
 const QUEUE: usize = 256;
@@ -27,6 +32,7 @@ pub struct EngineOptions {
 /// What the engine reports back to whatever shows it to the user.
 #[derive(Debug)]
 pub enum Notice {
+    /// A clip or a recording is on disk.
     Saved {
         path: PathBuf,
         duration: Duration,
@@ -36,21 +42,25 @@ pub enum Notice {
     SaveFailed(String),
     /// The buffer lost its footage and starts again.
     BufferFailed(String),
-    Status(Status),
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Status {
     pub duration: Duration,
     pub footage_bytes: u64,
     pub memory_bytes: usize,
     pub limited_by_memory: bool,
+    /// How long the running recording is, if there is one.
+    pub recording: Option<Duration>,
 }
 
 enum Message {
     Capture(CaptureEvent),
-    Save,
-    Status,
+    /// The whole buffer, or only about the given length of it.
+    Save(Option<Duration>),
+    Record(bool),
+    Options(Box<EngineOptions>),
+    Status(Sender<Status>),
     Stop,
 }
 
@@ -59,17 +69,31 @@ pub struct Engine {
     thread: Option<JoinHandle<()>>,
 }
 
-/// Lets other threads ask for a save or a status report.
+/// Lets other threads control the engine.
 #[derive(Clone)]
 pub struct Remote(SyncSender<Message>);
 
 impl Remote {
-    pub fn save(&self) {
-        let _ = self.0.send(Message::Save);
+    /// Saves the whole buffer, or only about the last `length` of it.
+    pub fn save(&self, length: Option<Duration>) {
+        let _ = self.0.send(Message::Save(length));
     }
 
-    pub fn status(&self) {
-        let _ = self.0.send(Message::Status);
+    /// Starts or stops writing everything captured into one file.
+    pub fn record(&self, on: bool) {
+        let _ = self.0.send(Message::Record(on));
+    }
+
+    /// Applies new limits and output settings without losing footage. A new
+    /// storage kind needs a new engine.
+    pub fn set_options(&self, options: EngineOptions) {
+        let _ = self.0.send(Message::Options(Box::new(options)));
+    }
+
+    pub fn status(&self) -> Status {
+        let (reply, answer) = mpsc::channel();
+        let _ = self.0.send(Message::Status(reply));
+        answer.recv().unwrap_or_default()
     }
 }
 
@@ -78,9 +102,17 @@ impl Engine {
         let buffer = ReplayBuffer::new(options.limits.clone(), options.storage.clone())?;
         let (sender, receiver) = mpsc::sync_channel(QUEUE);
         let (notices, notice_receiver) = mpsc::channel();
+        let worker = Worker {
+            buffer,
+            options,
+            notices,
+            saves: Vec::new(),
+            stream: None,
+            recording: None,
+        };
         let thread = thread::Builder::new()
             .name("malve-buffer".into())
-            .spawn(move || run(buffer, options, receiver, notices))?;
+            .spawn(move || worker.run(receiver))?;
         let engine = Self {
             sender,
             thread: Some(thread),
@@ -100,7 +132,7 @@ impl Engine {
 }
 
 impl Drop for Engine {
-    /// Waits for clips that are still being written.
+    /// Waits for clips and recordings that are still being written.
     fn drop(&mut self) {
         let _ = self.sender.send(Message::Stop);
         if let Some(thread) = self.thread.take() {
@@ -109,73 +141,126 @@ impl Drop for Engine {
     }
 }
 
-fn run(
-    mut buffer: ReplayBuffer,
+struct Worker {
+    buffer: ReplayBuffer,
     options: EngineOptions,
-    receiver: Receiver<Message>,
     notices: Sender<Notice>,
-) {
-    let mut saves: Vec<JoinHandle<()>> = Vec::new();
-    for message in receiver {
-        match message {
-            Message::Capture(CaptureEvent::Started(info)) => buffer.reset(info),
-            Message::Capture(CaptureEvent::Frame(frame)) => {
-                if let Err(error) = buffer.push(&frame) {
-                    let text = format!("The disk buffer could not be written: {error}");
-                    let _ = notices.send(Notice::BufferFailed(text));
+    saves: Vec<JoinHandle<()>>,
+    stream: Option<StreamInfo>,
+    recording: Option<Recording>,
+}
+
+impl Worker {
+    fn run(mut self, receiver: Receiver<Message>) {
+        for message in receiver {
+            match message {
+                Message::Capture(CaptureEvent::Started(info)) => {
+                    // A new stream cannot be appended to the old file.
+                    self.finish_recording();
+                    self.stream = Some(info);
+                    self.buffer.reset(info);
                 }
-            }
-            Message::Save => {
-                saves.retain(|save| !save.is_finished());
-                match buffer.snapshot() {
-                    Some(clip) => saves.extend(save(clip, &options, notices.clone())),
-                    None => {
-                        let text = "Nothing has been recorded yet.".to_string();
-                        let _ = notices.send(Notice::SaveFailed(text));
+                Message::Capture(CaptureEvent::Frame(frame)) => {
+                    if let Err(error) = self.buffer.push(&frame) {
+                        let text = format!("The disk buffer could not be written: {error}");
+                        let _ = self.notices.send(Notice::BufferFailed(text));
+                    }
+                    if let Some(recording) = &mut self.recording
+                        && let Err(reason) = recording.push(&frame)
+                    {
+                        self.fail(reason);
+                        self.finish_recording();
                     }
                 }
+                Message::Save(length) => self.save(length),
+                Message::Record(true) => self.start_recording(),
+                Message::Record(false) => self.finish_recording(),
+                Message::Options(options) => {
+                    self.buffer.set_limits(options.limits.clone());
+                    self.options = *options;
+                }
+                Message::Status(reply) => {
+                    let _ = reply.send(Status {
+                        duration: self.buffer.duration(),
+                        footage_bytes: self.buffer.footage_bytes(),
+                        memory_bytes: self.buffer.memory_bytes(),
+                        limited_by_memory: self.buffer.limited_by_memory(),
+                        recording: self.recording.as_ref().map(Recording::duration),
+                    });
+                }
+                Message::Stop => break,
             }
-            Message::Status => {
-                let _ = notices.send(Notice::Status(Status {
-                    duration: buffer.duration(),
-                    footage_bytes: buffer.footage_bytes(),
-                    memory_bytes: buffer.memory_bytes(),
-                    limited_by_memory: buffer.limited_by_memory(),
-                }));
-            }
-            Message::Stop => break,
+        }
+        self.finish_recording();
+        for save in self.saves {
+            let _ = save.join();
         }
     }
-    for save in saves {
-        let _ = save.join();
+
+    fn fail(&self, reason: String) {
+        let _ = self.notices.send(Notice::SaveFailed(reason));
+    }
+
+    fn next_path(&self) -> PathBuf {
+        let options = &self.options;
+        naming::clip_path(&options.output_folder, &options.file_name, Local::now())
+    }
+
+    fn start_recording(&mut self) {
+        if self.recording.is_some() {
+            return;
+        }
+        let Some(info) = self.stream else {
+            return self.fail("Nothing is being captured yet.".into());
+        };
+        match Recording::start(&self.next_path(), info) {
+            Ok(recording) => self.recording = Some(recording),
+            Err(reason) => self.fail(reason),
+        }
+    }
+
+    fn finish_recording(&mut self) {
+        let Some(recording) = self.recording.take() else {
+            return;
+        };
+        let notice = match recording.finish() {
+            Ok(notice) => notice,
+            Err(reason) => Notice::SaveFailed(reason),
+        };
+        let _ = self.notices.send(notice);
+    }
+
+    fn save(&mut self, length: Option<Duration>) {
+        self.saves.retain(|save| !save.is_finished());
+        let Some(mut clip) = self.buffer.snapshot() else {
+            return self.fail("Nothing has been recorded yet.".into());
+        };
+        if let Some(length) = length {
+            clip.keep_last(length);
+        }
+        let path = self.next_path();
+        let notices = self.notices.clone();
+        let spawned = thread::Builder::new()
+            .name("malve-save".into())
+            .spawn(move || {
+                let _ = notices.send(write(path, &clip));
+            });
+        match spawned {
+            Ok(thread) => self.saves.push(thread),
+            Err(error) => self.fail(format!("Could not save: {error}")),
+        }
     }
 }
 
-fn save(clip: Clip, options: &EngineOptions, notices: Sender<Notice>) -> Option<JoinHandle<()>> {
-    let folder = options.output_folder.clone();
-    let template = options.file_name.clone();
-    let report = notices.clone();
-    let spawned = thread::Builder::new()
-        .name("malve-save".into())
-        .spawn(move || {
-            let started = Instant::now();
-            let path = naming::clip_path(&folder, &template, Local::now());
-            let notice = match mp4::write_clip(&path, &clip) {
-                Ok(()) => Notice::Saved {
-                    duration: clip.duration(),
-                    bytes: clip.bytes(),
-                    took: started.elapsed(),
-                    path,
-                },
-                Err(error) => {
-                    Notice::SaveFailed(format!("Could not save {}: {error}", path.display()))
-                }
-            };
-            let _ = report.send(notice);
-        });
-    spawned
-        .map_err(|error| {
-            let _ = notices.send(Notice::SaveFailed(format!("Could not save: {error}")));
-        })
-        .ok()
+fn write(path: PathBuf, clip: &Clip) -> Notice {
+    let started = Instant::now();
+    match mp4::write_clip(&path, clip) {
+        Ok(()) => Notice::Saved {
+            duration: clip.duration(),
+            bytes: clip.bytes(),
+            took: started.elapsed(),
+            path,
+        },
+        Err(error) => Notice::SaveFailed(format!("Could not save {}: {error}", path.display())),
+    }
 }

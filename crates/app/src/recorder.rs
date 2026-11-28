@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use malve_core::engine::{Engine, EngineOptions, Notice};
+use malve_core::engine::{Engine, EngineOptions, Notice, Status};
 use malve_core::media::CaptureOptions;
 use malve_core::settings::Settings;
 use malve_windows::{Event, Session, SingleInstance};
@@ -83,13 +83,13 @@ fn record(args: RunArgs) -> Result<(), String> {
 
     malve_windows::run_event_loop(hotkey, TICK, |event| {
         if event == Event::Save {
-            remote.save();
+            remote.save(None);
         }
         recording.supervise();
         if args.stats && started.elapsed() >= next_stats {
             next_stats += STATS_EVERY;
             recording.print_counters();
-            remote.status();
+            print_status(&remote.status());
         }
         if !saving_then_quit
             && args
@@ -98,8 +98,8 @@ fn record(args: RunArgs) -> Result<(), String> {
         {
             saving_then_quit = true;
             recording.print_counters();
-            remote.status();
-            remote.save();
+            print_status(&remote.status());
+            remote.save(None);
         }
         // Keep running unless the one wanted clip has been dealt with.
         !(print(&notices) && saving_then_quit)
@@ -224,20 +224,21 @@ fn print(notices: &Receiver<Notice>) -> bool {
                 eprintln!("{reason}");
             }
             Notice::BufferFailed(reason) => eprintln!("{reason}"),
-            Notice::Status(status) => {
-                println!(
-                    "Buffer: {:.1} s, {:.1} MB of footage, {:.1} MB in memory{}",
-                    status.duration.as_secs_f64(),
-                    status.footage_bytes as f64 / 1e6,
-                    status.memory_bytes as f64 / 1e6,
-                    if status.limited_by_memory {
-                        " (at the memory limit)"
-                    } else {
-                        ""
-                    }
-                );
-            }
         }
     }
     answered
+}
+
+fn print_status(status: &Status) {
+    println!(
+        "Buffer: {:.1} s, {:.1} MB of footage, {:.1} MB in memory{}",
+        status.duration.as_secs_f64(),
+        status.footage_bytes as f64 / 1e6,
+        status.memory_bytes as f64 / 1e6,
+        if status.limited_by_memory {
+            " (at the memory limit)"
+        } else {
+            ""
+        }
+    );
 }
