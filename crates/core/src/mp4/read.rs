@@ -6,7 +6,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Duration;
 
-use super::boxes::{Entry, Track};
+use super::boxes::{Entry, Kind, Track};
 
 /// A larger index than this is not a clip.
 const MAX_INDEX: u64 = 64 << 20;
@@ -21,11 +21,12 @@ pub struct MovieInfo {
 
 /// Duration and size of a clip.
 pub fn probe(path: &Path) -> io::Result<MovieInfo> {
-    let (track, _) = open(path, &mut File::open(path)?)?;
+    let track = open(path, &mut File::open(path)?)?;
+    let Kind::Video { width, height } = track.kind;
     Ok(MovieInfo {
         duration: duration(track.ticks(), track.timescale),
-        width: track.width,
-        height: track.height,
+        width,
+        height,
     })
 }
 
@@ -38,8 +39,8 @@ fn bad(path: &Path) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, text)
 }
 
-/// The track and, for every frame, where its bytes start in the file.
-pub(super) fn open(path: &Path, file: &mut File) -> io::Result<(Track, Vec<u64>)> {
+/// The video track, its frames' offsets counted from the start of the file.
+pub(super) fn open(path: &Path, file: &mut File) -> io::Result<Track> {
     let length = file.metadata()?.len();
     let mut position = 0u64;
     while position + 8 <= length {
@@ -64,14 +65,13 @@ pub(super) fn open(path: &Path, file: &mut File) -> io::Result<(Track, Vec<u64>)
             }
             let mut body = vec![0; (size - header) as usize];
             file.read_exact(&mut body)?;
-            let (track, offsets) = parse(&body).ok_or_else(|| bad(path))?;
-            let ends_inside = offsets.iter().zip(&track.frames).all(|(&o, f)| {
-                o.checked_add(u64::from(f.size))
+            let track = parse(&body).ok_or_else(|| bad(path))?;
+            let ends_inside = track.frames.iter().all(|f| {
+                f.offset
+                    .checked_add(u64::from(f.size))
                     .is_some_and(|e| e <= length)
             });
-            return ends_inside
-                .then_some((track, offsets))
-                .ok_or_else(|| bad(path));
+            return ends_inside.then_some(track).ok_or_else(|| bad(path));
         }
         position += size;
     }
@@ -109,7 +109,7 @@ fn table(data: &[u8], width: usize) -> Option<Vec<u32>> {
     (0..count * width).map(|i| word(data, 8 + i * 4)).collect()
 }
 
-fn parse(moov: &[u8]) -> Option<(Track, Vec<u64>)> {
+fn parse(moov: &[u8]) -> Option<Track> {
     // The first track whose handler says it is video.
     let mut rest = moov;
     let (trak, mdia) = loop {
@@ -201,16 +201,13 @@ fn parse(moov: &[u8]) -> Option<(Track, Vec<u64>)> {
             duration: durations[i],
             size: sizes[i],
             keyframe: keyframes[i],
+            offset: offsets[i],
         })
         .collect();
-    Some((
-        Track {
-            width,
-            height,
-            timescale,
-            codec,
-            frames,
-        },
-        offsets,
-    ))
+    Some(Track {
+        kind: Kind::Video { width, height },
+        timescale,
+        codec,
+        frames,
+    })
 }

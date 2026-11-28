@@ -13,7 +13,7 @@ use super::read;
 /// returns how long it is.
 pub fn trim(source: &Path, target: &Path, start: Duration, end: Duration) -> io::Result<Duration> {
     let mut file = File::open(source)?;
-    let (track, offsets) = read::open(source, &mut file)?;
+    let track = read::open(source, &mut file)?;
     let mut time = 0u64;
     let mut first = 0;
     let mut after = 0;
@@ -33,17 +33,20 @@ pub fn trim(source: &Path, target: &Path, start: Duration, end: Duration) -> io:
         return Err(io::Error::new(io::ErrorKind::InvalidInput, text));
     }
 
-    let cut = Track {
-        frames: track.frames[first..after].to_vec(),
+    let kept = &track.frames[first..after];
+    let mut cut = Track {
+        frames: kept.to_vec(),
         codec: track.codec.clone(),
         ..track
     };
+    cut.place(0);
     super::write_atomically(target, |out| {
-        out.write_all(&boxes::header(&cut))?;
+        out.write_all(&boxes::header(std::slice::from_ref(&cut)))?;
         let mut buffer = Vec::new();
-        for (frame, &offset) in cut.frames.iter().zip(&offsets[first..after]) {
+        // Read from where the frames were in the source.
+        for frame in kept {
             buffer.resize(frame.size as usize, 0);
-            file.seek(SeekFrom::Start(offset))?;
+            file.seek(SeekFrom::Start(frame.offset))?;
             file.read_exact(&mut buffer)?;
             out.write_all(&buffer)?;
         }

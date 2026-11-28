@@ -6,7 +6,7 @@ use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::boxes::{self, Entry, Track};
+use super::boxes::{self, Entry, Kind, Track};
 use super::{TIMESCALE, codec, ticks};
 use crate::buffer::frame_duration;
 use crate::media::{EncodedFrame, StreamInfo};
@@ -34,8 +34,10 @@ impl StreamWriter {
         }
         let mut out = BufWriter::with_capacity(1 << 20, File::create(super::partial_path(path))?);
         let probe = Track {
-            width: info.width,
-            height: info.height,
+            kind: Kind::Video {
+                width: info.width,
+                height: info.height,
+            },
             timescale: TIMESCALE,
             codec: codec::sample_entry(&info, &ParameterSets::default()),
             frames: Vec::new(),
@@ -87,6 +89,7 @@ impl StreamWriter {
             duration: ticks(frame_duration(self.info.fps)).max(1) as u32,
             size: size as u32,
             keyframe: frame.keyframe,
+            offset: 0,
         });
         Ok(())
     }
@@ -114,17 +117,20 @@ impl StreamWriter {
             let _ = fs::remove_file(&partial);
             return Err(io::Error::other("Nothing was recorded"));
         }
-        let track = Track {
-            width: self.info.width,
-            height: self.info.height,
+        let mut track = Track {
+            kind: Kind::Video {
+                width: self.info.width,
+                height: self.info.height,
+            },
             timescale: TIMESCALE,
             codec: codec::sample_entry(&self.info, &self.params),
             frames: std::mem::take(&mut self.frames),
         };
-        let bytes = track.bytes();
+        let bytes = track.place(0);
+        let base = self.media_start + 16;
+        let large = base + bytes > u64::from(u32::MAX);
         let mut file = out.into_inner()?;
-        // The single chunk starts near the front: 32 bit offsets are enough.
-        file.write_all(&boxes::movie(&track, self.media_start + 16, false))?;
+        file.write_all(&boxes::movie(&[track], base, large))?;
         file.seek(SeekFrom::Start(self.media_start + 8))?;
         file.write_all(&(bytes + 16).to_be_bytes())?;
         file.sync_data()?;

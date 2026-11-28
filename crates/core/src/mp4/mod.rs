@@ -19,7 +19,7 @@ pub use stream::StreamWriter;
 pub use trim::trim;
 
 use crate::buffer::{Clip, frame_duration};
-use boxes::{Entry, Track};
+use boxes::{Entry, Kind, Track};
 
 /// Ticks per second. Divides evenly by all common frame rates.
 const TIMESCALE: u32 = 90_000;
@@ -30,9 +30,10 @@ fn ticks(time: Duration) -> u64 {
 
 /// Writes the clip to `path`. The file appears only once it is complete.
 pub fn write_clip(path: &Path, clip: &Clip) -> io::Result<()> {
-    let track = track_of(clip);
+    let mut track = track_of(clip);
+    track.place(0);
     write_atomically(path, |out| {
-        out.write_all(&boxes::header(&track))?;
+        out.write_all(&boxes::header(&[track]))?;
         for group in &clip.groups {
             group.write_to(out)?;
         }
@@ -73,8 +74,10 @@ fn track_of(clip: &Clip) -> Track {
     let at = |i: usize| ticks(samples[i].pts.saturating_sub(first));
     let last = ticks(frame_duration(clip.info.fps)).max(1) as u32;
     Track {
-        width: clip.info.width,
-        height: clip.info.height,
+        kind: Kind::Video {
+            width: clip.info.width,
+            height: clip.info.height,
+        },
         timescale: TIMESCALE,
         codec: codec::sample_entry(&clip.info, &clip.params),
         frames: (0..samples.len())
@@ -85,6 +88,7 @@ fn track_of(clip: &Clip) -> Track {
                 },
                 size: samples[i].size,
                 keyframe: samples[i].keyframe,
+                offset: 0,
             })
             .collect(),
     }

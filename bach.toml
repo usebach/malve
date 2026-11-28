@@ -1,0 +1,86 @@
+#:schema https://raw.githubusercontent.com/usebach/bach/main/schema/bach.schema.json
+# bach.toml: how Bach builds your installer.
+# Build it with `bach build`; see what it installs with `bach check`;
+# look at the window with `bach preview`. Paths are relative to this file.
+# Every setting: https://github.com/usebach/bach/blob/main/docs/config.md
+config_version = 1
+
+[app]
+name = "Malve"
+version = "1.0.0"
+publisher = "Malve"
+# The program to start, inside the files folder below.
+executable = "malve.exe"
+# description = "One line about your app."   # also the install page's subtitle
+# website = "https://example.com"
+# icon = "icon.ico"           # the setup file's icon (and the window's logo)
+
+[files]
+# Everything in this folder is installed. Build your app into it first.
+source = "build"
+# exclude = ["*.pdb", "*.log"]
+
+[installer]
+# output = "dist/{name}-Setup-{version}.exe"
+# style = "bach"             # the default for every app; `bach styles` lists the others
+# theme = "system"            # system, light or dark
+# accent = "#2563eb"          # buttons, the progress bar and ticked boxes
+# logo = "logo.svg"           # .svg (one colour) or .png, or "none"
+# languages = ["en", "de"]    # default: all 19, following Windows' language
+# license = "LICENSE.txt"     # shown first, to accept before installing
+#
+# Each option is true (offered, ticked), false (offered, unticked),
+# "always" (done without asking) or "never".
+# desktop_shortcut = true
+# start_menu_shortcut = "always"
+# start_with_windows = "never"
+# add_to_path = "never"       # for command-line tools
+# path_folder = "bin"         # what goes on PATH (default: the install folder)
+# change_folder = true        # may the user pick another folder?
+# open_button = true          # offer "Open Malve" at the end?
+# start_menu_folder = "Malve"  # put the shortcuts in a folder
+
+# Updates: the installed app keeps itself up to date from this repository's GitHub
+# releases (the Bach action in your workflow publishes them). Delete this
+# section for an app that doesn't update itself.
+[updates]
+github = "usebach/malve"
+# auto = true        # offer "Automatic updates" (false: unticked, "always", "never")
+
+
+# Optional parts the user can leave out:
+# [[components]]
+# id = "samples"
+# title = "Sample projects"
+# description = "Examples to learn from."
+# files = ["samples/**"]
+# default = true
+
+# Links like malve://open start your app with the link:
+# [[protocols]]
+# scheme = "malve"
+
+# Files your app opens, offered under "Open with":
+# [[file_types]]
+# extension = ".malve"
+# description = "Malve document"
+
+# Your own fonts, colours, corners and background on top of the style:
+# [style]
+# font = "fonts/MyFont.ttf"   # or a font Windows has, like "Segoe UI"
+# background = ["#1d0b36", "#0a0416"]   # one colour, or a gradient from top to bottom
+# radius = 12                 # corners of the card, 0 to 24
+# background_image = "art/backdrop.png"
+# [style.dark]
+# card = "#ffffff0b"          # #rrggbbaa lets the background show through
+
+# Any text in the window, in one language or per language:
+# [text]
+# install_title = { en = "Get {name}", de = "Hol dir {name}" }
+# footer = "Made with care by {publisher}"
+
+[uninstall]
+# Offered as "Also delete my data" when uninstalling. Each folder must start
+# with %APPDATA%, %LOCALAPPDATA% or %USERPROFILE%.
+# data = ['%APPDATA%\Malve']
+# data_description = "Your settings and saved files."
