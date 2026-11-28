@@ -11,7 +11,7 @@ use crate::theme;
 
 /// The width pages keep their content to, so lines stay readable on a wide
 /// window.
-pub const PAGE_WIDTH: f32 = 1120.0;
+pub const PAGE_WIDTH: f32 = 1280.0;
 
 /// The title of a page with its actions on the right.
 pub fn page_header(title: impl IntoElement, actions: impl IntoElement) -> Div {
