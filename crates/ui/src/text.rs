@@ -27,16 +27,12 @@ texts! {
     save_clip: "Save clip", "Clip speichern";
     last: "Last", "Letzte";
     length_title: "Replay length", "Replay-Dauer";
-    record_title: "Recording", "Aufzeichnung";
     record_idle: "Not recording", "Keine Aufnahme";
     record_start: "Start recording", "Aufnahme starten";
     record_stop: "Stop recording", "Aufnahme stoppen";
     recording_now: "Recording", "Nimmt auf";
-    memory: "Memory", "Speicher";
-    footage: "Footage", "Material";
-    dropped: "Dropped frames", "Verlorene Frames";
     memory_short: "The memory limit makes the buffer shorter than chosen.", "Das Speicherlimit macht den Puffer kürzer als eingestellt.";
-    last_saved: "Last saved", "Zuletzt gespeichert";
+    now: "Now", "Jetzt";
     play: "Play", "Abspielen";
     show_folder: "Show in folder", "Im Ordner zeigen";
 

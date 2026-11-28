@@ -11,7 +11,7 @@ use crate::theme;
 
 /// The width pages keep their content to, so lines stay readable on a wide
 /// window.
-pub const PAGE_WIDTH: f32 = 920.0;
+pub const PAGE_WIDTH: f32 = 1120.0;
 
 /// The title of a page with its actions on the right.
 pub fn page_header(title: impl IntoElement, actions: impl IntoElement) -> Div {
@@ -21,7 +21,7 @@ pub fn page_header(title: impl IntoElement, actions: impl IntoElement) -> Div {
         .gap_3()
         .child(
             div()
-                .text_size(px(28.0))
+                .text_size(px(32.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -202,14 +202,6 @@ pub fn key(text: impl Into<SharedString>, cx: &App) -> Div {
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
-}
-
-/// A number with its name below, for figures read at a glance.
-pub fn stat(label: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
-    v_flex()
-        .gap_0p5()
-        .child(muted(label, cx).text_xs())
-        .child(div().text_sm().child(value.into()))
 }
 
 /// `75.4` seconds as `1:15`.

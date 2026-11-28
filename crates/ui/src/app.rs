@@ -61,7 +61,7 @@ impl MainView {
     fn show(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         let (recorder, config, texts) = (self.recorder.clone(), self.config.clone(), self.texts);
         match page {
-            Page::Record => {}
+            Page::Record => self.record.update(cx, |page, _| page.reload_keys()),
             Page::Library => match &self.library {
                 Some(library) => library.update(cx, |library, cx| library.refresh(cx)),
                 None => {
@@ -100,7 +100,6 @@ impl MainView {
             .gap_3()
             .rounded(px(8.0))
             .border_1()
-            .text_sm()
             .cursor_pointer()
             .map(|d| {
                 if active {
